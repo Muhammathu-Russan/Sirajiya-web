@@ -1,0 +1,6 @@
+{
+  "name": "Sirajiyya Arabic College — Official Website & Management System",
+  "description": "Official multilingual (English, Tamil, Arabic) institutional website, admission workflow, student fee & Santha portal, digital library, Masoora community, and administration system for Sirajiyya Arabic College, Thampalakamam, Trincomalee, Sri Lanka.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

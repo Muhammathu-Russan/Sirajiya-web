@@ -1,0 +1,10 @@
+/var/www/sirajiyya-ac.lk/storage/logs/*.log /var/log/php8.3-fpm-sirajiyya.log /var/log/sirajiyya-backup.log {
+    daily
+    missingok
+    rotate 14
+    compress
+    delaycompress
+    notifempty
+    create 0640 www-data www-data
+    sharedscripts
+}
