@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   GraduationCap,
   Compass,
@@ -13,6 +13,8 @@ import {
   Sparkles,
   CreditCard,
   Clock,
+  Calendar,
+  Heart,
   Send,
   Flag,
   CheckCircle2,
@@ -81,6 +83,35 @@ export function PublicViews({
   const [contactPhone, setContactPhone] = useState('');
   const [contactMsg, setContactMsg] = useState('');
 
+  // Live Date & Time state for Home Page (Item 8)
+  const [currentTime, setCurrentTime] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const formattedLiveDate = currentTime.toLocaleDateString(
+    currentLang === 'ta' ? 'ta-LK' : currentLang === 'ar' ? 'ar-SA' : 'en-US',
+    {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'Asia/Colombo'
+    }
+  );
+
+  const formattedLiveClock = currentTime.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Colombo'
+  });
+
   const approvedMasoora = masooraItems.filter((item) => item.status === 'approved');
   const publishedNews = news.filter((n) => n.published);
 
@@ -97,7 +128,10 @@ export function PublicViews({
     if (!q) return matchesCat;
     const titleStr = (b.title[currentLang] || b.title.en).toLowerCase();
     const authorStr = (b.author[currentLang] || b.author.en).toLowerCase();
-    return matchesCat && (titleStr.includes(q) || authorStr.includes(q) || b.category.toLowerCase().includes(q));
+    return (
+      matchesCat &&
+      (titleStr.includes(q) || authorStr.includes(q) || b.category.toLowerCase().includes(q))
+    );
   });
 
   const handleDownloadBook = (book: LibraryBook) => {
@@ -127,51 +161,96 @@ export function PublicViews({
   if (activeTab === 'home') {
     return (
       <div className="space-y-16 pb-20">
-        {/* Intake Open Announcement Banner */}
+        {/* Item 2: Minimal, Clearly Aligned Admission Open Banner with Click Satisfaction */}
         {settings.intakeOpen && (
-          <div className="bg-[#1B4D3E] text-[#F7F5EF] border-b border-[#B8A16A]/30 px-4 py-3 text-center text-xs sm:text-sm font-bold">
-            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-3">
-              <span className="font-bold text-[#B8A16A]">
-                {settings.intakeBannerText[currentLang] || settings.intakeBannerText.en}
-              </span>
-              <span className="text-white/90 font-mono text-xs font-bold">
-                ({settings.intakeOpenDate} – {settings.intakeCloseDate})
-              </span>
+          <div className="bg-[#1B4D3E] text-[#F7F5EF] border-b border-[#B8A16A]/35 py-2.5 px-4 text-xs shadow-sm">
+            <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 text-center sm:text-left rtl:sm:text-right">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#123C32] border border-[#B8A16A]/50 font-extrabold text-[#B8A16A] tracking-wide uppercase text-[11px] shrink-0">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>
+                    {currentLang === 'ta'
+                      ? 'சேர்க்கை திறந்துள்ளது'
+                      : currentLang === 'ar'
+                      ? 'القبول مفتوح'
+                      : 'Admissions Open'}
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1 font-mono font-bold text-[#B8A16A] text-[11px] shrink-0">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>
+                    {settings.intakeOpenDate} — {settings.intakeCloseDate}
+                  </span>
+                </span>
+                <span className="font-bold text-[#F7F5EF]">
+                  {settings.intakeBannerText[currentLang] || settings.intakeBannerText.en}
+                </span>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setActiveTab('admissions')}
-                className="px-4 py-1.5 rounded-full bg-[#B8A16A] text-[#123C32] font-extrabold text-xs hover:bg-[#d1b97e] transition-colors whitespace-nowrap shrink-0 shadow-sm"
+                onClick={() => {
+                  setActiveTab('admissions');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="group inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#B8A16A] hover:bg-[#c9b37c] text-[#123C32] font-extrabold text-xs shadow-sm transition-all duration-200 hover:scale-[1.03] active:scale-[0.95] cursor-pointer shrink-0"
               >
-                {t.hero.applyBtn}
+                <span>{t.hero.applyBtn}</span>
+                <ChevronRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5 rtl:rotate-180" />
               </button>
             </div>
           </div>
         )}
 
         {/* HERO SECTION */}
-        <section className="relative overflow-hidden pt-10 sm:pt-16 pb-12 bg-gradient-to-b from-[#123C32]/5 via-[#F7F5EF] to-[#F7F5EF] dark:from-[#0C1F1A] dark:via-[#0F241D] dark:to-[#0F241D]">
+        <section className="relative overflow-hidden pt-8 sm:pt-12 pb-12 bg-gradient-to-b from-[#123C32]/5 via-[#F7F5EF] to-[#F7F5EF] dark:from-[#0C1F1A] dark:via-[#0F241D] dark:to-[#0F241D]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
-            <div className="inline-flex items-center gap-2 text-[#123C32] dark:text-[#B8A16A] text-xs sm:text-sm font-extrabold tracking-wide mb-4">
-              <Sparkles className="w-4 h-4 text-[#B8A16A]" />
+            {/* Item 8: Elegant Live Date & Time Strip on Home Page */}
+            <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mb-4">
+              <div
+                data-testid="home-live-datetime"
+                className="inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-1.5 rounded-full bg-white/90 dark:bg-[#152E26]/90 border border-[#B8A16A]/45 shadow-xs text-[11px] sm:text-xs text-[#123C32] dark:text-[#F7F5EF]"
+              >
+                <span className="inline-flex items-center gap-1.5 font-serif font-bold tracking-wide">
+                  <Calendar className="w-3.5 h-3.5 text-[#B8A16A]" />
+                  <span>{formattedLiveDate}</span>
+                </span>
+                <span className="text-[#B8A16A] font-bold" aria-hidden="true">
+                  •
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-mono font-extrabold text-[#123C32] dark:text-[#B8A16A]">
+                  <Clock className="w-3.5 h-3.5 text-[#B8A16A]" />
+                  <span>{formattedLiveClock}</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#123C32]/10 dark:bg-white/10 text-[#123C32] dark:text-[#B8A16A] text-xs font-extrabold tracking-wide mb-5">
+              <Sparkles className="w-3.5 h-3.5 text-[#B8A16A]" />
               <span>{t.hero.badge}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono font-bold">{settings.registrationNumber}</span>
             </div>
 
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] max-w-4xl mx-auto tracking-tight leading-[1.18] balance">
-              {t.hero.title}
-            </h1>
+            <div>
+              <h1 className="page-title-hover text-3xl sm:text-5xl lg:text-6xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] tracking-tight leading-[1.16] max-w-4xl mx-auto balance">
+                {t.hero.title}
+              </h1>
+            </div>
 
-            <p className="mt-5 text-base sm:text-lg text-[#171917] dark:text-[#F7F5EF]/90 max-w-3xl mx-auto font-bold leading-relaxed">
+            <p className="mt-5 text-base sm:text-lg text-[#171917] dark:text-[#F7F5EF]/90 max-w-3xl mx-auto font-semibold leading-relaxed">
               {t.hero.description}
             </p>
 
-            {/* Primary & Secondary Actions */}
+            {/* Primary & Secondary Action Buttons (Including Item 9: Donate Button redirecting to Donation Payment Page) */}
             <div className="mt-8 flex flex-wrap justify-center items-center gap-3.5">
               <button
                 type="button"
-                onClick={() => setActiveTab('admissions')}
-                className="px-7 py-4 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-lg transition-all flex items-center gap-2.5 border border-[#B8A16A]/40 whitespace-nowrap shrink-0"
+                onClick={() => {
+                  setActiveTab('admissions');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-7 py-3.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] flex items-center gap-2 border border-[#B8A16A]/40 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <GraduationCap className="w-4 h-4 text-[#B8A16A]" />
                 <span>{t.hero.applyBtn}</span>
@@ -179,23 +258,38 @@ export function PublicViews({
 
               <button
                 type="button"
-                onClick={() => setActiveTab('fees')}
-                className="px-7 py-4 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-white dark:bg-[#16332A] hover:bg-white/90 text-[#123C32] dark:text-[#F7F5EF] shadow-sm transition-all border-2 border-[#123C32]/25 flex items-center gap-2 whitespace-nowrap shrink-0"
+                onClick={() => {
+                  setActiveTab('fees');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-7 py-3.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-white dark:bg-[#16332A] hover:bg-[#F7F5EF] text-[#123C32] dark:text-[#F7F5EF] shadow-sm border border-[#123C32]/25 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <CreditCard className="w-4 h-4 text-[#B8A16A]" />
                 <span>{t.hero.payFeeBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('donate');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="px-7 py-3.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-[#B8A16A] hover:bg-[#c9b37c] text-[#123C32] shadow-md border border-[#123C32]/15 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Heart className="w-4 h-4 text-[#123C32] fill-[#123C32]/15" />
+                <span>{t.hero.donateBtn || 'Donate Now'}</span>
               </button>
             </div>
 
             {/* Animated Islamic Architectural & Rehal Illustration */}
             <HeroMadrasaIllustration motto={t.tagline} />
 
-            {/* Optional Statistics Strip (Strictly Hidden Unless Admin Populates & Enables It) */}
+            {/* Optional Statistics Strip */}
             {settings.optionalStatsEnabled && (
               <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto text-left rtl:text-right">
                 {settings.optionalStats.foundedYear && (
                   <div className="p-4 bg-white dark:bg-[#152E26] rounded-2xl border border-black/10">
-                    <div className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
+                    <div className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
                       {settings.optionalStats.foundedYear}
                     </div>
                     <div className="text-xs font-bold text-[#171917] dark:text-white/80 mt-0.5">
@@ -205,7 +299,7 @@ export function PublicViews({
                 )}
                 {settings.optionalStats.studentCount && (
                   <div className="p-4 bg-white dark:bg-[#152E26] rounded-2xl border border-black/10">
-                    <div className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
+                    <div className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
                       {settings.optionalStats.studentCount}
                     </div>
                     <div className="text-xs font-bold text-[#171917] dark:text-white/80 mt-0.5">
@@ -215,7 +309,7 @@ export function PublicViews({
                 )}
                 {settings.optionalStats.staffCount && (
                   <div className="p-4 bg-white dark:bg-[#152E26] rounded-2xl border border-black/10">
-                    <div className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
+                    <div className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
                       {settings.optionalStats.staffCount}
                     </div>
                     <div className="text-xs font-bold text-[#171917] dark:text-white/80 mt-0.5">
@@ -232,19 +326,19 @@ export function PublicViews({
 
         {/* TWO CORE ACADEMIC PROGRAMMES: HIFL & KITAB (NO MONTHLY FEE SHOWN) */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-8">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-8 gap-4">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              <h2 className="text-2xl sm:text-3xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 {t.nav.programmes}
               </h2>
-              <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-1">
+              <p className="text-sm font-semibold text-[#171917]/80 dark:text-white/80 mt-1">
                 {hs.programmesSubtitle || 'Sirajiyya Arabic College offers two dedicated residential programmes of sacred learning.'}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActiveTab('programmes')}
-              className="mt-3 sm:mt-0 text-xs sm:text-sm font-extrabold text-[#123C32] dark:text-[#B8A16A] hover:underline flex items-center gap-1"
+              className="text-xs sm:text-sm font-extrabold text-[#123C32] dark:text-[#B8A16A] flex items-center gap-1 hover:underline"
             >
               <span>{t.hero.exploreBtn}</span>
               <ChevronRight className="w-4 h-4 rtl:rotate-180" />
@@ -255,37 +349,39 @@ export function PublicViews({
             {programmes.map((prog) => (
               <div
                 key={prog.id}
-                className="p-7 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 dark:border-[#B8A16A]/25 shadow-sm flex flex-col justify-between"
+                className="p-7 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 dark:border-[#B8A16A]/20 shadow-sm hover:shadow-lg transition-shadow flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between text-xs text-[#123C32] dark:text-[#B8A16A] font-mono font-bold mb-2">
                     <span>{prog.code}</span>
                     <span>{hs.campusBadge || 'Thampalakamam Campus'}</span>
                   </div>
-                  <h3 className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  <h3 className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                     {prog.name[currentLang] || prog.name.en}
                   </h3>
-                  <p className="text-sm font-bold text-[#171917] dark:text-white/90 mt-2 leading-relaxed">
+                  <p className="text-sm font-semibold text-[#171917] dark:text-white/90 mt-2 leading-relaxed">
                     {prog.subtitle[currentLang] || prog.subtitle.en}
                   </p>
-                  <ul className="mt-4 space-y-2 text-xs sm:text-sm font-bold text-[#171917] dark:text-white/85">
-                    {(prog.curriculumHighlights[currentLang] || prog.curriculumHighlights.en).map((hl, i) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#B8A16A] shrink-0 mt-0.5" />
-                        <span>{hl}</span>
-                      </li>
-                    ))}
+                  <ul className="mt-4 space-y-2 text-xs sm:text-sm font-semibold text-[#171917] dark:text-white/85">
+                    {(prog.curriculumHighlights[currentLang] || prog.curriculumHighlights.en).map(
+                      (hl, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-[#B8A16A] shrink-0 mt-0.5" />
+                          <span>{hl}</span>
+                        </li>
+                      )
+                    )}
                   </ul>
                 </div>
 
-                <div className="mt-6 pt-4 border-t border-black/10 dark:border-white/10 flex items-center justify-between">
+                <div className="mt-6 pt-4 border-t border-black/10 dark:border-white/10 flex items-center justify-between gap-3">
                   <span className="text-xs font-bold text-[#123C32] dark:text-[#B8A16A]">
                     {settings.collegeName[currentLang] || settings.collegeName.en}
                   </span>
                   <button
                     type="button"
                     onClick={() => onSelectProgrammeForAdmission(prog.id)}
-                    className="px-5 py-2.5 rounded-full text-xs font-extrabold bg-[#123C32] text-[#F7F5EF] hover:bg-[#1B4D3E] transition-colors whitespace-nowrap shrink-0"
+                    className="px-5 py-2.5 rounded-full text-xs font-extrabold bg-[#123C32] text-[#F7F5EF] hover:bg-[#1B4D3E] whitespace-nowrap shrink-0"
                   >
                     {t.hero.applyBtn}
                   </button>
@@ -298,95 +394,119 @@ export function PublicViews({
         {/* NEWS, DIGITAL LIBRARY & MASOORA PREVIEW GRID */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* News & Announcements Column */}
-          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                {t.nav.newsEvents}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setActiveTab('newsEvents')}
-                className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A] hover:underline"
-              >
-                {hs.viewAllNews || 'View All'}
-              </button>
-            </div>
-            <div className="space-y-3">
-              {publishedNews.slice(0, 2).map((item) => (
-                <div key={item.id} className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10">
-                  <div className="text-[11px] text-[#123C32] dark:text-[#B8A16A] font-mono font-bold">
-                    {np.categories?.[item.category] || item.category} · {item.publishedAt}
+          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 space-y-4 flex flex-col justify-between">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  {t.nav.newsEvents}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('newsEvents')}
+                  className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A] hover:underline"
+                >
+                  {hs.viewAllNews || 'View All'}
+                </button>
+              </div>
+              <div className="space-y-3">
+                {publishedNews.slice(0, 2).map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10"
+                  >
+                    <div className="text-[11px] text-[#123C32] dark:text-[#B8A16A] font-mono font-bold">
+                      {np.categories?.[item.category] || item.category} · {item.publishedAt}
+                    </div>
+                    <div className="font-bold text-sm text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                      {item.title[currentLang] || item.title.en}
+                    </div>
+                    <p className="text-xs font-semibold text-[#171917] dark:text-white/85 mt-1 line-clamp-2">
+                      {item.summary[currentLang] || item.summary.en}
+                    </p>
                   </div>
-                  <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] mt-1">
-                    {item.title[currentLang] || item.title.en}
-                  </div>
-                  <p className="text-xs font-bold text-[#171917] dark:text-white/85 mt-1 line-clamp-2">
-                    {item.summary[currentLang] || item.summary.en}
-                  </p>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
 
           {/* Digital Library Preview */}
-          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                {t.nav.library}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setActiveTab('library')}
-                className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A] hover:underline"
-              >
-                {hs.browseBooks || 'Browse Books'} ({books.length})
-              </button>
-            </div>
-            <div className="space-y-3">
-              {books.slice(0, 2).map((bk) => (
-                <div key={bk.id} className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10">
-                  <div className="text-[11px] text-[#123C32] dark:text-[#B8A16A] font-bold">
-                    {lp.categories?.[bk.category] || bk.category} · {bk.languageLabel}
+          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 space-y-4 flex flex-col justify-between">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  {t.nav.library}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('library')}
+                  className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A] hover:underline"
+                >
+                  {hs.browseBooks || 'Browse Books'} ({books.length})
+                </button>
+              </div>
+              <div className="space-y-3">
+                {books.slice(0, 2).map((bk) => (
+                  <div
+                    key={bk.id}
+                    className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10 flex items-center gap-3"
+                  >
+                    {bk.coverImageUrl && (
+                      <img
+                        src={bk.coverImageUrl}
+                        alt={bk.title[currentLang] || bk.title.en}
+                        className="w-11 h-14 object-cover rounded-lg border border-[#B8A16A]/60 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-[#123C32] dark:text-[#B8A16A] font-bold">
+                        {lp.categories?.[bk.category] || bk.category}
+                      </div>
+                      <div className="font-bold text-sm text-[#123C32] dark:text-[#F7F5EF] mt-1 truncate">
+                        {bk.title[currentLang] || bk.title.en}
+                      </div>
+                      <div className="text-xs font-semibold text-[#171917] dark:text-white/80 truncate">
+                        {bk.author[currentLang] || bk.author.en}
+                      </div>
+                    </div>
                   </div>
-                  <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] mt-1">
-                    {bk.title[currentLang] || bk.title.en}
-                  </div>
-                  <div className="text-xs font-bold text-[#171917] dark:text-white/80 mt-0.5">
-                    {bk.author[currentLang] || bk.author.en}
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
 
           {/* Masoora Community Preview */}
-          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                {t.nav.masoora}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setActiveTab('masoora')}
-                className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A] hover:underline"
-              >
-                {hs.openMasoora || 'Open Community'}
-              </button>
-            </div>
-            <div className="space-y-3">
-              {approvedMasoora.slice(0, 2).map((ms) => (
-                <div key={ms.id} className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10">
-                  <div className="text-[11px] font-bold text-[#123C32] dark:text-[#B8A16A]">
-                    {mp.tabs?.[ms.type] || ms.type} · {ms.createdAt}
+          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 space-y-4 flex flex-col justify-between">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  {t.nav.masoora}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('masoora')}
+                  className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A] hover:underline"
+                >
+                  {hs.openMasoora || 'Open Community'}
+                </button>
+              </div>
+              <div className="space-y-3">
+                {approvedMasoora.slice(0, 2).map((ms) => (
+                  <div
+                    key={ms.id}
+                    className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10"
+                  >
+                    <div className="text-[11px] font-bold text-[#123C32] dark:text-[#B8A16A]">
+                      {mp.tabs?.[ms.type] || ms.type} · {ms.createdAt}
+                    </div>
+                    <div className="font-bold text-sm text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                      {getMasooraTitle(ms)}
+                    </div>
+                    <p className="text-xs font-semibold text-[#171917] dark:text-white/85 mt-1 line-clamp-2">
+                      {getMasooraAnswer(ms) || getMasooraBody(ms)}
+                    </p>
                   </div>
-                  <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] mt-1">
-                    {getMasooraTitle(ms)}
-                  </div>
-                  <p className="text-xs font-bold text-[#171917] dark:text-white/85 mt-1 line-clamp-2">
-                    {getMasooraAnswer(ms) || getMasooraBody(ms)}
-                  </p>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
         </section>
@@ -398,10 +518,10 @@ export function PublicViews({
               <div className="text-xs font-mono font-bold text-[#B8A16A] uppercase tracking-wider">
                 {settings.registrationNumber} • {settings.openingHours[currentLang] || settings.openingHours.en}
               </div>
-              <h3 className="text-2xl font-extrabold font-serif">
+              <h3 className="text-2xl sm:text-3xl font-bold font-serif">
                 {settings.collegeName[currentLang] || settings.collegeName.en}
               </h3>
-              <p className="text-sm font-bold text-[#F7F5EF]/95 leading-relaxed">
+              <p className="text-sm font-semibold text-[#F7F5EF]/95 leading-relaxed">
                 {settings.address[currentLang] || settings.address.en}
               </p>
               <div className="flex flex-wrap gap-5 pt-2 text-xs sm:text-sm font-bold">
@@ -423,14 +543,14 @@ export function PublicViews({
               <button
                 type="button"
                 onClick={() => setActiveTab('contact')}
-                className="px-6 py-3.5 rounded-full bg-[#B8A16A] text-[#123C32] font-extrabold text-xs sm:text-sm text-center hover:bg-[#d1b97e] transition-colors"
+                className="px-6 py-3.5 rounded-full bg-[#B8A16A] text-[#123C32] font-extrabold text-xs sm:text-sm hover:bg-[#c9b37c] text-center"
               >
                 {hs.viewMapBtn || 'View Map & Contact Office'}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('fees')}
-                className="px-6 py-3.5 rounded-full bg-white/15 hover:bg-white/25 text-white font-extrabold text-xs sm:text-sm text-center transition-colors"
+                className="px-6 py-3.5 rounded-full bg-white/15 text-white font-extrabold text-xs sm:text-sm hover:bg-white/25 text-center"
               >
                 {hs.santhaBtn || 'Old Student Contribution (சந்தா)'}
               </button>
@@ -455,32 +575,34 @@ export function PublicViews({
           <div className="text-xs font-mono text-[#B8A16A] font-extrabold">
             {settings.registrationNumber}
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-            {settings.collegeName[currentLang] || settings.collegeName.en}
-          </h1>
-          <p className="text-sm sm:text-base font-bold text-[#171917] dark:text-white/90 leading-relaxed">
+          <div>
+            <h1 className="page-title-hover text-3xl sm:text-4xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              {settings.collegeName[currentLang] || settings.collegeName.en}
+            </h1>
+          </div>
+          <p className="text-sm sm:text-base font-semibold text-[#171917] dark:text-white/90 leading-relaxed">
             {settings.address[currentLang] || settings.address.en}
           </p>
         </div>
 
         {/* Vision & Mission */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs sm:text-sm">
-          <div className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-3">
+          <div className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 space-y-3">
             <Compass className="w-7 h-7 text-[#123C32] dark:text-[#B8A16A]" />
-            <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
               {ap.visionTitle}
             </h2>
-            <p className="text-[#171917] dark:text-white/90 font-bold leading-relaxed">
+            <p className="text-[#171917] dark:text-white/90 font-semibold leading-relaxed">
               {ap.visionBody}
             </p>
           </div>
 
-          <div className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-3">
+          <div className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 space-y-3">
             <ShieldCheck className="w-7 h-7 text-[#123C32] dark:text-[#B8A16A]" />
-            <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
               {ap.missionTitle}
             </h2>
-            <p className="text-[#171917] dark:text-white/90 font-bold leading-relaxed">
+            <p className="text-[#171917] dark:text-white/90 font-semibold leading-relaxed">
               {ap.missionBody}
             </p>
           </div>
@@ -491,10 +613,10 @@ export function PublicViews({
         {/* Detailed Programmes Breakdown (Strictly Hifl & Kitab — NO MONTHLY FEE SHOWN) */}
         <div className="space-y-6">
           <div className="text-center max-w-2xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            <h2 className="text-2xl sm:text-3xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
               {ap.programmesHeading}
             </h2>
-            <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-1">
+            <p className="text-sm font-semibold text-[#171917]/80 dark:text-white/80 mt-2">
               {ap.programmesSubheading}
             </p>
           </div>
@@ -502,14 +624,14 @@ export function PublicViews({
           {programmes.map((prog) => (
             <div
               key={prog.id}
-              className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 shadow-sm space-y-5"
+              className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 shadow-sm space-y-5"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-black/10 pb-4">
                 <div>
                   <div className="text-xs font-mono text-[#B8A16A] font-extrabold">
                     {prog.code} • {hs.campusBadge}
                   </div>
-                  <h3 className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                  <h3 className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
                     {prog.name[currentLang] || prog.name.en}
                   </h3>
                 </div>
@@ -522,20 +644,22 @@ export function PublicViews({
                 </button>
               </div>
 
-              <p className="text-sm font-bold text-[#171917] dark:text-white/90 leading-relaxed">
+              <p className="text-sm font-semibold text-[#171917] dark:text-white/90 leading-relaxed">
                 {prog.description[currentLang] || prog.description.en}
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                {(prog.curriculumHighlights[currentLang] || prog.curriculumHighlights.en).map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10 flex items-center gap-2.5 text-xs sm:text-sm"
-                  >
-                    <CheckCircle2 className="w-4 h-4 text-[#123C32] dark:text-[#B8A16A] shrink-0" />
-                    <span className="font-bold text-[#171917] dark:text-[#F7F5EF]">{item}</span>
-                  </div>
-                ))}
+                {(prog.curriculumHighlights[currentLang] || prog.curriculumHighlights.en).map(
+                  (item, idx) => (
+                    <div
+                      key={idx}
+                      className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10 flex items-center gap-2.5 text-xs sm:text-sm"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-[#123C32] dark:text-[#B8A16A] shrink-0" />
+                      <span className="font-bold text-[#171917] dark:text-[#F7F5EF]">{item}</span>
+                    </div>
+                  )
+                )}
               </div>
             </div>
           ))}
@@ -545,20 +669,27 @@ export function PublicViews({
   }
 
   if (activeTab === 'library') {
-    const categories = ['All', 'Quranic Sciences', 'Hadith & Sunnah', 'Fiqh & Usul', 'Arabic Language', 'Islamic Heritage'];
+    const categories = [
+      'All',
+      'Quranic Sciences',
+      'Hadith & Sunnah',
+      'Fiqh & Usul',
+      'Arabic Language',
+      'Islamic Heritage'
+    ];
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
         <div className="text-center max-w-3xl mx-auto">
-          <h1 className="text-3xl sm:text-4xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+          <h1 className="page-title-hover text-3xl sm:text-4xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
             {t.nav.library}
           </h1>
-          <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-2">
+          <p className="text-sm font-semibold text-[#171917]/80 dark:text-white/80 mt-2">
             {lp.subtitle}
           </p>
         </div>
 
         {/* Search & Category Filter */}
-        <div className="bg-white dark:bg-[#152E26] p-5 rounded-3xl border-2 border-[#123C32]/15 flex flex-col md:flex-row gap-4 items-center justify-between">
+        <div className="bg-white dark:bg-[#152E26] p-5 rounded-3xl border border-black/10 flex flex-col md:flex-row gap-4 items-center justify-between">
           <div className="relative w-full md:w-80">
             <Search className="w-4 h-4 text-[#123C32] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -567,7 +698,7 @@ export function PublicViews({
               onChange={(e) => setLibrarySearch(e.target.value)}
               placeholder={lp.searchPlaceholder}
               aria-label={lp.searchPlaceholder}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/20 text-xs sm:text-sm font-bold bg-[#F7F5EF]/70 dark:bg-black/20"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/20 text-xs sm:text-sm font-semibold bg-[#F7F5EF]/70 dark:bg-black/20"
             />
           </div>
 
@@ -594,36 +725,49 @@ export function PublicViews({
           {filteredBooks.map((book) => (
             <div
               key={book.id}
-              className="bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 overflow-hidden shadow-sm flex flex-col justify-between"
+              className="bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 overflow-hidden shadow-sm hover:shadow-lg transition-all flex flex-col justify-between"
             >
               <div>
-                {/* SVG Illuminated Book Cover Thumbnail */}
-                <div className="h-44 bg-gradient-to-br from-[#123C32] via-[#1B4D3E] to-[#0D2B24] p-5 flex flex-col justify-between text-[#F7F5EF] relative border-b-2 border-[#B8A16A]">
-                  <div className="text-[11px] font-bold text-[#B8A16A]">
-                    {lp.categories?.[book.category] || book.category}
+                {book.coverImageUrl ? (
+                  <div className="h-44 relative overflow-hidden bg-[#0F291E] border-b-2 border-[#B8A16A]">
+                    <img
+                      src={book.coverImageUrl}
+                      alt={book.title[currentLang] || book.title.en}
+                      className="w-full h-full object-cover"
+                    />
                   </div>
-                  <div className="my-auto text-center px-2">
-                    <div className="font-serif font-extrabold text-base text-[#F7F5EF] line-clamp-2">
-                      {book.title.ar}
+                ) : (
+                  <div className="h-44 bg-gradient-to-br from-[#123C32] via-[#1B4D3E] to-[#0D2B24] p-5 flex flex-col justify-between text-[#F7F5EF] relative border-b-2 border-[#B8A16A]">
+                    <div className="text-[11px] font-bold text-[#B8A16A]">
+                      {lp.categories?.[book.category] || book.category}
                     </div>
-                    <div className="text-xs font-bold text-[#B8A16A] mt-1 line-clamp-1">
-                      {book.title[currentLang] || book.title.en}
+                    <div className="my-auto text-center px-2">
+                      <div className="font-serif font-bold text-base text-[#F7F5EF] line-clamp-2">
+                        {book.title.ar}
+                      </div>
+                      <div className="text-xs font-semibold text-[#B8A16A] mt-1 line-clamp-1">
+                        {book.title[currentLang] || book.title.en}
+                      </div>
+                    </div>
+                    <div className="flex justify-between items-center text-[11px] text-white/90 font-mono">
+                      <span>{book.languageLabel}</span>
+                      {book.pages && (
+                        <span>
+                          {book.pages} {lp.pagesLabel}
+                        </span>
+                      )}
                     </div>
                   </div>
-                  <div className="flex justify-between items-center text-[11px] text-white/90 font-mono font-bold">
-                    <span>{book.languageLabel}</span>
-                    {book.pages && <span>{book.pages} {lp.pagesLabel}</span>}
-                  </div>
-                </div>
+                )}
 
                 <div className="p-5 space-y-2">
-                  <h3 className="font-serif font-extrabold text-base text-[#123C32] dark:text-[#F7F5EF]">
+                  <h3 className="font-serif font-bold text-base text-[#123C32] dark:text-[#F7F5EF]">
                     {book.title[currentLang] || book.title.en}
                   </h3>
-                  <div className="text-xs font-extrabold text-[#B8A16A]">
+                  <div className="text-xs font-bold text-[#B8A16A]">
                     {book.author[currentLang] || book.author.en}
                   </div>
-                  <p className="text-xs font-bold text-[#171917] dark:text-white/85 line-clamp-3 leading-relaxed">
+                  <p className="text-xs font-semibold text-[#171917] dark:text-white/85 line-clamp-3 leading-relaxed">
                     {book.description[currentLang] || book.description.en}
                   </p>
                 </div>
@@ -633,7 +777,7 @@ export function PublicViews({
                 <button
                   type="button"
                   onClick={() => setSelectedBook(book)}
-                  className="px-3.5 py-2 rounded-xl border-2 border-[#123C32]/25 text-xs font-extrabold text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32]/5"
+                  className="px-3.5 py-2 rounded-xl border border-[#123C32]/25 text-xs font-extrabold text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32]/5"
                 >
                   {lp.detailsBtn}
                 </button>
@@ -659,13 +803,13 @@ export function PublicViews({
         {/* Book Details Modal */}
         {selectedBook && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-[#152E26] rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-4 shadow-2xl border-2 border-[#B8A16A]/50">
-              <div className="flex justify-between items-start">
+            <div className="bg-white dark:bg-[#152E26] rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-4 shadow-2xl border border-[#B8A16A]/40">
+              <div className="flex justify-between items-start gap-4">
                 <div>
                   <div className="text-xs font-bold text-[#B8A16A]">
                     {lp.categories?.[selectedBook.category] || selectedBook.category}
                   </div>
-                  <h3 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                  <h3 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
                     {selectedBook.title[currentLang] || selectedBook.title.en}
                   </h3>
                   <div className="text-xs font-bold text-[#171917]/80 dark:text-white/80 mt-0.5">
@@ -681,18 +825,19 @@ export function PublicViews({
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <p className="text-sm font-bold text-[#171917] dark:text-white/90 leading-relaxed">
+              <p className="text-sm font-semibold text-[#171917] dark:text-white/90 leading-relaxed">
                 {selectedBook.description[currentLang] || selectedBook.description.en}
               </p>
               <div className="text-xs font-mono font-bold text-[#123C32] dark:text-[#B8A16A]">
-                {lp.languageLabel}: {selectedBook.languageLabel} · {lp.pagesLabel}: {selectedBook.pages || '—'}
+                {lp.languageLabel}: {selectedBook.languageLabel} · {lp.pagesLabel}:{' '}
+                {selectedBook.pages || '—'}
               </div>
               <div className="pt-3 flex justify-end gap-2">
                 {selectedBook.downloadAllowed && (
                   <button
                     type="button"
                     onClick={() => handleDownloadBook(selectedBook)}
-                    className="px-4 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold flex items-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5 text-[#B8A16A]" />
                     <span>{lp.downloadBtn}</span>
@@ -701,7 +846,7 @@ export function PublicViews({
                 <button
                   type="button"
                   onClick={() => setSelectedBook(null)}
-                  className="px-4 py-2.5 rounded-xl border border-black/20 text-xs font-extrabold"
+                  className="px-4 py-2 rounded-xl border border-black/20 text-xs font-extrabold"
                 >
                   {lp.closeBtn}
                 </button>
@@ -730,10 +875,10 @@ export function PublicViews({
     return (
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
         <div className="text-center max-w-3xl mx-auto">
-          <h1 className="text-3xl sm:text-4xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+          <h1 className="page-title-hover text-3xl sm:text-4xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
             {mp.title}
           </h1>
-          <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-2">
+          <p className="text-sm font-semibold text-[#171917]/80 dark:text-white/80 mt-2">
             {mp.subtitle}
           </p>
         </div>
@@ -745,10 +890,10 @@ export function PublicViews({
               key={key}
               type="button"
               onClick={() => setMasooraFilter(key)}
-              className={`px-4 py-2.5 rounded-full text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 ${
+              className={`px-4 py-2 rounded-full text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 ${
                 masooraFilter === key
                   ? 'bg-[#123C32] text-[#F7F5EF]'
-                  : 'bg-white dark:bg-[#152E26] text-[#123C32] dark:text-white border-2 border-[#123C32]/15'
+                  : 'bg-white dark:bg-[#152E26] text-[#123C32] dark:text-white border border-black/15'
               }`}
             >
               {mp.tabs?.[key] || key}
@@ -762,7 +907,7 @@ export function PublicViews({
             {displayedMasoora.map((item) => (
               <div
                 key={item.id}
-                className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 shadow-sm space-y-3"
+                className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 shadow-sm space-y-3"
               >
                 <div className="flex items-center justify-between text-xs font-bold text-[#171917]/75 dark:text-white/75">
                   <span>
@@ -781,19 +926,19 @@ export function PublicViews({
                   </button>
                 </div>
 
-                <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                   {getMasooraTitle(item)}
                 </h3>
-                <p className="text-xs sm:text-sm font-bold text-[#171917] dark:text-white/90 leading-relaxed">
+                <p className="text-xs sm:text-sm font-semibold text-[#171917] dark:text-white/90 leading-relaxed">
                   {getMasooraBody(item)}
                 </p>
 
                 {getMasooraAnswer(item) && (
-                  <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border-2 border-[#B8A16A]/50 space-y-1">
+                  <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-[#B8A16A]/50 space-y-1">
                     <div className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A]">
                       {mp.officialAnswer} ({item.answeredBy || settings.collegeName[currentLang]}):
                     </div>
-                    <p className="text-xs sm:text-sm font-bold text-[#171917] dark:text-white/90 leading-relaxed">
+                    <p className="text-xs sm:text-sm font-semibold text-[#171917] dark:text-white/90 leading-relaxed">
                       {getMasooraAnswer(item)}
                     </p>
                   </div>
@@ -803,11 +948,11 @@ export function PublicViews({
           </div>
 
           {/* Submit Question or Appreciation Note Form */}
-          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 shadow-sm h-fit space-y-4">
-            <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 shadow-sm h-fit space-y-4">
+            <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
               {mp.formTitle}
             </h3>
-            <p className="text-xs font-bold text-[#171917]/80 dark:text-white/80">
+            <p className="text-xs font-semibold text-[#171917]/80 dark:text-white/80">
               {mp.formSubtitle}
             </p>
             <form
@@ -835,7 +980,7 @@ export function PublicViews({
                 <select
                   value={newPostType}
                   onChange={(e) => setNewPostType(e.target.value as any)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/70 dark:bg-black/20 font-semibold"
                 >
                   <option value="question">{mp.optQuestion}</option>
                   <option value="appreciation">{mp.optAppreciation}</option>
@@ -851,7 +996,7 @@ export function PublicViews({
                   value={newPostAuthor}
                   onChange={(e) => setNewPostAuthor(e.target.value)}
                   placeholder={mp.yourNamePlaceholder}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/70 dark:bg-black/20 font-semibold"
                 />
               </div>
               <div>
@@ -864,7 +1009,7 @@ export function PublicViews({
                   value={newPostTitle}
                   onChange={(e) => setNewPostTitle(e.target.value)}
                   placeholder={mp.subjectPlaceholder}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/70 dark:bg-black/20 font-semibold"
                 />
               </div>
               <div>
@@ -877,14 +1022,14 @@ export function PublicViews({
                   value={newPostBody}
                   onChange={(e) => setNewPostBody(e.target.value)}
                   placeholder={mp.detailsPlaceholder}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/70 dark:bg-black/20 font-semibold"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-3.5 rounded-full bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2"
+                className="w-full py-3 rounded-full bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2"
               >
-                <Send className="w-4 h-4 text-[#B8A16A]" />
+                <Send className="w-3.5 h-3.5 text-[#B8A16A]" />
                 <span>{mp.submitBtn}</span>
               </button>
             </form>
@@ -898,10 +1043,10 @@ export function PublicViews({
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
         <div className="text-center max-w-2xl mx-auto">
-          <h1 className="text-3xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+          <h1 className="page-title-hover text-3xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
             {t.nav.newsEvents}
           </h1>
-          <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-1">
+          <p className="text-sm font-semibold text-[#171917]/80 dark:text-white/80 mt-2">
             {np.subtitle}
           </p>
         </div>
@@ -910,15 +1055,15 @@ export function PublicViews({
           {publishedNews.map((item) => (
             <div
               key={item.id}
-              className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 shadow-sm space-y-2"
+              className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 shadow-sm space-y-2"
             >
-              <div className="text-xs font-mono font-extrabold text-[#B8A16A]">
+              <div className="text-xs font-mono font-bold text-[#B8A16A]">
                 {np.categories?.[item.category] || item.category} · {item.publishedAt}
               </div>
-              <h3 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              <h3 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 {item.title[currentLang] || item.title.en}
               </h3>
-              <p className="text-sm font-bold text-[#171917] dark:text-white/90 leading-relaxed">
+              <p className="text-sm font-semibold text-[#171917] dark:text-white/90 leading-relaxed">
                 {item.summary[currentLang] || item.summary.en}
               </p>
             </div>
@@ -932,26 +1077,28 @@ export function PublicViews({
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
       <div className="text-center max-w-2xl mx-auto">
-        <h1 className="text-3xl sm:text-4xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+        <h1 className="page-title-hover text-3xl sm:text-4xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
           {t.nav.contact} — {settings.collegeName[currentLang] || settings.collegeName.en}
         </h1>
-        <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-2">
+        <p className="text-sm font-semibold text-[#171917]/80 dark:text-white/80 mt-2">
           {settings.address[currentLang] || settings.address.en}
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="space-y-6">
-          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-4 text-xs sm:text-sm">
-            <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 space-y-4 text-xs sm:text-sm">
+            <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
               {cp.coordinatesTitle}
             </h2>
             <div className="space-y-3">
               <div className="flex items-start gap-3">
                 <MapPin className="w-5 h-5 text-[#B8A16A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">{cp.addressLabel}</div>
-                  <div className="font-bold text-[#171917] dark:text-white/90">
+                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    {cp.addressLabel}
+                  </div>
+                  <div className="font-semibold text-[#171917] dark:text-white/90">
                     {settings.address[currentLang] || settings.address.en}
                   </div>
                 </div>
@@ -959,7 +1106,9 @@ export function PublicViews({
               <div className="flex items-start gap-3">
                 <Phone className="w-5 h-5 text-[#B8A16A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">{cp.phoneLabel}</div>
+                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    {cp.phoneLabel}
+                  </div>
                   <div className="font-mono font-bold text-[#171917] dark:text-white/90">
                     {settings.phone} | WhatsApp: {settings.whatsapp}
                   </div>
@@ -968,15 +1117,21 @@ export function PublicViews({
               <div className="flex items-start gap-3">
                 <Mail className="w-5 h-5 text-[#B8A16A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">{cp.emailLabel}</div>
-                  <div className="font-mono font-bold text-[#171917] dark:text-white/90">{settings.email}</div>
+                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    {cp.emailLabel}
+                  </div>
+                  <div className="font-mono font-bold text-[#171917] dark:text-white/90">
+                    {settings.email}
+                  </div>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <Clock className="w-5 h-5 text-[#B8A16A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">{cp.hoursLabel}</div>
-                  <div className="font-bold text-[#171917] dark:text-white/90">
+                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    {cp.hoursLabel}
+                  </div>
+                  <div className="font-semibold text-[#171917] dark:text-white/90">
                     {settings.openingHours[currentLang] || settings.openingHours.en}
                   </div>
                 </div>
@@ -996,9 +1151,9 @@ export function PublicViews({
               setContactPhone('');
               setContactMsg('');
             }}
-            className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-4 text-xs sm:text-sm"
+            className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 space-y-4 text-xs sm:text-sm"
           >
-            <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
               {cp.inquiryTitle}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1010,7 +1165,7 @@ export function PublicViews({
                   value={contactName}
                   onChange={(e) => setContactName(e.target.value)}
                   placeholder={cp.namePlaceholder}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/70 dark:bg-black/20 font-semibold"
                 />
               </div>
               <div>
@@ -1020,7 +1175,7 @@ export function PublicViews({
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
                   placeholder="075 888 8127"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-mono font-bold"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/70 dark:bg-black/20 font-mono font-semibold"
                 />
               </div>
             </div>
@@ -1032,7 +1187,7 @@ export function PublicViews({
                 value={contactMsg}
                 onChange={(e) => setContactMsg(e.target.value)}
                 placeholder={cp.msgPlaceholder}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/70 dark:bg-black/20 font-semibold"
               />
             </div>
             <button
@@ -1045,9 +1200,9 @@ export function PublicViews({
         </div>
 
         {/* Map Embed of Thampalakamam, Trincomalee */}
-        <div className="bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 overflow-hidden shadow-sm flex flex-col">
+        <div className="bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 overflow-hidden shadow-sm flex flex-col">
           <div className="p-4 border-b border-black/10 flex items-center justify-between text-xs sm:text-sm">
-            <span className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+            <span className="font-bold text-[#123C32] dark:text-[#F7F5EF]">
               {settings.address[currentLang] || settings.address.en}
             </span>
             <a

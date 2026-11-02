@@ -247,3 +247,54 @@ test('canRolePerformAction enforces RBAC permissions across all 6 staff roles', 
   assert.equal(canRolePerformAction('Librarian', 'library'), true);
   assert.equal(canRolePerformAction('Moderator', 'masoora'), true);
 });
+
+test('validateAdmissionWizardStep validates step-by-step student, guardian, education, and declaration steps', async () => {
+  const { validateAdmissionWizardStep } = await import('./collegeRules');
+  const draft = {
+    fullName: '',
+    nicOrPostalId: '',
+    dob: '2011-05-15',
+    permanentAddress: '',
+    preferredSection: 'Hifl',
+    guardianName: '',
+    relationship: 'Father',
+    guardianProfession: '',
+    telephone: '',
+    whatsapp: '',
+    educationalQualifications: '',
+    tamilDeclaration: '',
+    documents: []
+  };
+
+  // Step 1 fails when student details are missing
+  assert.equal(validateAdmissionWizardStep(1, draft).valid, false);
+
+  const step1Valid = {
+    ...draft,
+    fullName: 'Muhammadu Zaid',
+    nicOrPostalId: '201119402812',
+    permanentAddress: 'No. 494, Siraj Nagar, Thampalakamam'
+  };
+  assert.equal(validateAdmissionWizardStep(1, step1Valid).valid, true);
+
+  // Step 2 fails when guardian details are missing
+  assert.equal(validateAdmissionWizardStep(2, step1Valid).valid, false);
+
+  const step2Valid = {
+    ...step1Valid,
+    guardianName: 'Abdul Majeed',
+    guardianProfession: 'Trader',
+    telephone: '0758888127',
+    whatsapp: '+94758888127'
+  };
+  assert.equal(validateAdmissionWizardStep(2, step2Valid).valid, true);
+
+  // Step 3 fails when educational qualifications are missing
+  assert.equal(validateAdmissionWizardStep(3, step2Valid).valid, false);
+  const step3Valid = {
+    ...step2Valid,
+    educationalQualifications: 'Grade 9 Passed'
+  };
+  assert.equal(validateAdmissionWizardStep(3, step3Valid).valid, true);
+});
+

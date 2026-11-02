@@ -115,7 +115,7 @@ export function InvoiceCard({ invoice, language, onClose, inline = false }: Invo
     <div class="header">
       <img src="${window.location.origin}/assets/aistudio/logo_501c7ab4.png" alt="Sirajiyya Arabic College Logo" style="height:68px;width:auto;" />
       <h2 style="margin:8px 0 4px;color:#123C32;">${labels.collegeName}</h2>
-      <div style="font-size:11px;color:#555;">MRCA/13/1/AC/135 • ${labels.collegeAddress}</div>
+      <div style="font-size:11px;color:#555;">MRCA/13/1/AC/135 • ${labels.collegeAddress} • info@sirajiyya-ac.lk</div>
       <div style="margin-top:8px;font-weight:bold;color:#B8A16A;font-size:12px;">${labels.officialReceipt}</div>
     </div>
     <div class="row"><span>${labels.invoiceNo}:</span><strong>${invoice.invoiceNumber}</strong></div>
@@ -148,7 +148,7 @@ export function InvoiceCard({ invoice, language, onClose, inline = false }: Invo
       className="space-y-4"
     >
       {/* Format Switcher & Actions Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#123C32]/5 dark:bg-white/5 p-3 rounded-2xl border border-[#123C32]/10">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-[#123C32]/5 dark:bg-white/5 p-3 rounded-2xl border border-[#123C32]/10">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -228,8 +228,8 @@ export function InvoiceCard({ invoice, language, onClose, inline = false }: Invo
             {labels.collegeName}
           </h3>
           <p className="text-[11px] text-black/65 mt-0.5">{labels.collegeAddress}</p>
-          <p className="text-[10px] font-mono text-black/50 mt-0.5">
-            Reg: MRCA/13/1/AC/135 • Email: sirajiyya2002@gmail.com
+          <p className="text-[10px] font-mono text-black/60 font-bold mt-0.5">
+            Reg: MRCA/13/1/AC/135 • Email: info@sirajiyya-ac.lk
           </p>
         </div>
 

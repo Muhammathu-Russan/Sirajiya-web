@@ -13,6 +13,7 @@ import {
   X,
   MessageCircle,
   Sparkles,
+  Heart,
   Sun,
   Moon
 } from 'lucide-react';
@@ -47,7 +48,7 @@ import {
   type FinanceLedgerEntry
 } from './data/initialTranslationsAndData';
 import { PublicViews } from './components/PublicViews';
-import { AdmissionsView, FeeAndSanthaView } from './components/AdmissionsAndFeesViews';
+import { AdmissionsView, FeeAndSanthaView, DonationView } from './components/AdmissionsAndFeesViews';
 import { AdminDashboardView } from './components/AdminDashboardView';
 
 const STORAGE_KEY = 'sirajiyya_cms_portal_state_v3';
@@ -162,9 +163,18 @@ export default function App() {
   const [defaultAdmissionSection, setDefaultAdmissionSection] = useState<ProgrammeCode>('Hifl');
 
   // CMS & Institutional State (Synchronously hydrated from localStorage + Server DB)
-  const [settings, setSettings] = useState<CollegeSettings>(
-    () => initialPortal.settings || INITIAL_SETTINGS
-  );
+  const [settings, setSettings] = useState<CollegeSettings>(() => {
+    const saved = initialPortal.settings || INITIAL_SETTINGS;
+    return {
+      ...saved,
+      email:
+        !saved.email ||
+        saved.email === 'sirajiyya2002@gmail.com' ||
+        saved.email === 'info@sirajiyya.edu.lk'
+          ? 'info@sirajiyya-ac.lk'
+          : saved.email
+    };
+  });
   const [programmes, setProgrammes] = useState<ProgrammeInfo[]>(() =>
     Array.isArray(initialPortal.programmes) && initialPortal.programmes.length > 0
       ? initialPortal.programmes
@@ -268,6 +278,7 @@ export default function App() {
       contactPage: { ...base.contactPage, ...(custom.contactPage || {}) },
       admission: { ...base.admission, ...(custom.admission || {}) },
       feePortal: { ...base.feePortal, ...(custom.feePortal || {}) },
+      donationPage: { ...base.donationPage, ...(custom.donationPage || {}) },
       footer: { ...base.footer, ...(custom.footer || {}) }
     };
   }, [translationsState, currentLang]);
@@ -314,7 +325,17 @@ export default function App() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data) return;
-        if (data.settings) setSettings(data.settings);
+        if (data.settings) {
+          setSettings({
+            ...data.settings,
+            email:
+              !data.settings.email ||
+              data.settings.email === 'sirajiyya2002@gmail.com' ||
+              data.settings.email === 'info@sirajiyya.edu.lk'
+                ? 'info@sirajiyya-ac.lk'
+                : data.settings.email
+          });
+        }
         if (Array.isArray(data.programmes) && data.programmes.length > 0) {
           setProgrammes(data.programmes);
         }
@@ -906,6 +927,90 @@ export default function App() {
     return result.invoice;
   };
 
+  // Dedicated College Donation Handler (Item 9)
+  const handleRecordDonation = (params: {
+    donorName: string;
+    donorPhone: string;
+    donorNicOrRef: string;
+    purpose: string;
+    amountLkr: number;
+    method: PaymentTransaction['method'];
+    note?: string;
+  }): InvoiceRecord | null => {
+    const txnSeq = String(transactions.length + 3001);
+    const txnId = `TXN-DON-2026-${txnSeq}`;
+    const invoiceNumber = `INV-SAC-DON-2026-${txnSeq}`;
+    const nowDate = new Date().toISOString().slice(0, 10);
+
+    const newTransaction: PaymentTransaction = {
+      txnId,
+      idempotencyKey: `don-${Date.now()}`,
+      type: 'old_student_santha',
+      payerName: params.donorName,
+      nicOrPostalId: params.donorNicOrRef || 'WELL-WISHER',
+      amountLkr: params.amountLkr,
+      method: params.method,
+      status: 'Verified',
+      invoiceNumber,
+      description: `${params.purpose}${params.note ? ` — ${params.note}` : ''}`,
+      recordedBy: isStaffLoggedIn ? activeRole : 'Online Donation Portal',
+      createdAt: new Date().toISOString()
+    };
+
+    const newInvoice: InvoiceRecord = {
+      invoiceNumber,
+      txnId,
+      type: 'old_student_santha',
+      date: nowDate,
+      studentOrContributorName: params.donorName,
+      nicOrPostalId: `${params.donorNicOrRef} • Tel: ${params.donorPhone}`,
+      description: `${params.purpose}${params.note ? ` (${params.note})` : ''}`,
+      amountLkr: params.amountLkr,
+      status: 'PAID / VERIFIED',
+      thankYouMessage:
+        'Jazakallahu Khairan – May Allah accept your generous Sadaqah Jariyah and reward you with goodness.',
+      language: currentLang
+    };
+
+    setTransactions((prev) => [newTransaction, ...prev]);
+    setInvoices((prev) => [newInvoice, ...prev]);
+
+    const ledgerEntry: FinanceLedgerEntry = {
+      id: `fin-don-${Date.now()}`,
+      entryCode: `FIN-DON-${txnSeq}`,
+      date: nowDate,
+      entryType: 'income',
+      category: params.purpose.toLowerCase().includes('zakat')
+        ? 'Lillah / Waqf Fund'
+        : 'General Donation / Sadaqah',
+      title: `${params.purpose} — ${params.donorName}`,
+      partyName: `${params.donorName} (${params.donorPhone})`,
+      referenceNumber: invoiceNumber,
+      method: params.method,
+      amountLkr: params.amountLkr,
+      recordedBy: isStaffLoggedIn ? activeRole : 'Online Donation Portal',
+      notes: params.note
+    };
+    setFinanceEntries((prev) => [ledgerEntry, ...prev]);
+
+    fetch('/api/public/santha', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        transaction: newTransaction,
+        invoice: newInvoice,
+        financeEntry: ledgerEntry
+      })
+    }).catch(() => {});
+
+    logAdminAction(
+      'Recorded Online College Donation',
+      `${invoiceNumber} — LKR ${params.amountLkr} (${params.purpose})`
+    );
+    triggerToast('Jazakallahu Khairan – Official Donation Receipt Generated!');
+    return newInvoice;
+  };
+
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
@@ -914,24 +1019,24 @@ export default function App() {
       {/* =========================================================================
           TOP INSTITUTIONAL UTILITY BAR (CONTACTS, LANGUAGE SWITCHER, ADMIN LOGIN)
           ========================================================================= */}
-      <div className="bg-[#123C32] text-[#F7F5EF] border-b border-[#B8A16A]/25 px-4 sm:px-6 lg:px-8 py-2 text-xs">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#F7F5EF]/90 font-bold">
+      <div className="no-print bg-[#123C32] text-[#F7F5EF] border-b border-[#B8A16A]/25 px-4 sm:px-6 lg:px-8 py-2 text-xs">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-y-2 gap-x-4">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-[11px] text-[#F7F5EF]/95 font-bold">
             <span className="flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-[#B8A16A]" />
-              <span>{settings.address[currentLang] || settings.address.en}</span>
+              <MapPin className="w-3.5 h-3.5 text-[#B8A16A] shrink-0" />
+              <span className="line-clamp-1">{settings.address[currentLang] || settings.address.en}</span>
             </span>
-            <span className="hidden md:flex items-center gap-1.5 font-mono">
+            <span className="hidden md:flex items-center gap-1.5 font-mono shrink-0">
               <Phone className="w-3.5 h-3.5 text-[#B8A16A]" />
               <span>{settings.phone}</span>
             </span>
-            <span className="hidden lg:flex items-center gap-1.5 font-mono">
+            <span className="flex items-center gap-1.5 font-mono shrink-0">
               <Mail className="w-3.5 h-3.5 text-[#B8A16A]" />
               <span>{settings.email}</span>
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5 ms-auto">
+          <div className="flex items-center gap-2 sm:gap-2.5 ms-auto">
             {/* Language Switcher: English | தமிழ் | العربية */}
             <div
               className="inline-flex items-center bg-black/25 p-0.5 rounded-full border border-white/15"
@@ -1008,7 +1113,7 @@ export default function App() {
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-6 right-6 z-50 bg-[#123C32] text-[#F7F5EF] px-5 py-3 rounded-2xl shadow-2xl border border-[#B8A16A]/50 flex items-center gap-3"
+          className="no-print fixed bottom-6 right-6 z-50 bg-[#123C32] text-[#F7F5EF] px-5 py-3 rounded-2xl shadow-2xl border border-[#B8A16A]/50 flex items-center gap-3"
         >
           <Sparkles className="w-4 h-4 text-[#B8A16A] shrink-0" />
           <span className="text-xs sm:text-sm font-bold">{toastMessage}</span>
@@ -1018,29 +1123,29 @@ export default function App() {
       {/* =========================================================================
           MAIN HEADER & NAVIGATION
           ========================================================================= */}
-      <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#122922]/95 backdrop-blur-xl border-b border-[#123C32]/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-6">
+      <header className="no-print sticky top-0 z-40 bg-white/95 dark:bg-[#122922]/95 backdrop-blur-xl border-b border-[#123C32]/10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
           {/* Zone 1: Brand Logo & Single-Line Wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="flex items-center gap-3 text-left rtl:text-right shrink-0"
+            className="flex items-center gap-2 text-left rtl:text-right shrink-0 cursor-pointer"
           >
             <img
               src="/assets/aistudio/logo_501c7ab4.png"
               alt="Sirajiyya Arabic College Logo"
               referrerPolicy="no-referrer"
-              className="w-12 h-12 rounded-xl object-contain bg-white p-0.5 border border-[#B8A16A]/40 shadow-sm"
+              className="w-10 h-10 rounded-xl object-contain bg-white p-0.5 border border-[#B8A16A]/40 shadow-sm shrink-0"
             />
-            <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#123C32] dark:text-[#F7F5EF] font-serif whitespace-nowrap">
+            <span className="text-xs sm:text-sm 2xl:text-base font-extrabold tracking-tight text-[#123C32] dark:text-[#F7F5EF] font-serif whitespace-nowrap">
               {t.collegeName}
             </span>
           </button>
 
-          {/* Zone 2: Clean Single-Line Navigation Links */}
+          {/* Zone 2: Primary Navigation Links */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden xl:flex items-center gap-5 text-xs font-extrabold"
+            className="hidden xl:flex items-center gap-0.5 text-[11.5px] 2xl:text-xs font-extrabold text-[#171917] dark:text-[#F7F5EF]"
           >
             {[
               { id: 'home', label: t.nav.home },
@@ -1060,10 +1165,10 @@ export default function App() {
                   setActiveTab(item.id);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className={`py-1.5 transition-colors whitespace-nowrap shrink-0 border-b-2 ${
+                className={`px-2 2xl:px-2.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === item.id
-                    ? 'border-[#123C32] dark:border-[#B8A16A] text-[#123C32] dark:text-[#B8A16A] font-extrabold'
-                    : 'border-transparent text-[#171917]/85 dark:text-[#F7F5EF]/85 hover:text-[#123C32] dark:hover:text-[#B8A16A]'
+                    ? 'bg-[#123C32] text-[#F7F5EF] shadow-sm'
+                    : 'hover:bg-[#123C32]/10 dark:hover:bg-white/10'
                 }`}
               >
                 {item.label}
@@ -1071,15 +1176,31 @@ export default function App() {
             ))}
           </nav>
 
-          {/* Zone 3: Single Primary Action + Mobile Menu Trigger */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 3: Donate + Apply CTAs & Mobile Menu Trigger */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('donate');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-[11.5px] font-extrabold shadow-xs transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'donate'
+                  ? 'bg-[#123C32] text-[#B8A16A] ring-2 ring-[#B8A16A]'
+                  : 'bg-[#B8A16A] hover:bg-[#c9b37c] text-[#123C32]'
+              }`}
+            >
+              <Heart className="w-3.5 h-3.5 fill-current" />
+              <span>{t.nav.donate || 'Donate'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
                 setActiveTab('admissions');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-sm transition-all whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-[11.5px] font-extrabold bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-sm transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{t.hero.applyBtn}</span>
             </button>
@@ -1088,7 +1209,7 @@ export default function App() {
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle navigation menu"
-              className="xl:hidden p-2 rounded-xl text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32]/10"
+              className="xl:hidden p-2 rounded-xl text-[#123C32] dark:text-[#F7F5EF]"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -1104,6 +1225,7 @@ export default function App() {
               { id: 'programmes', label: t.nav.programmes },
               { id: 'admissions', label: t.nav.admissions },
               { id: 'fees', label: t.nav.fees },
+              { id: 'donate', label: t.nav.donate || 'Donate' },
               { id: 'library', label: t.nav.library },
               { id: 'masoora', label: t.nav.masoora },
               { id: 'newsEvents', label: t.nav.newsEvents },
@@ -1156,6 +1278,13 @@ export default function App() {
             onRecordSanthaContribution={handleRecordSanthaContribution}
             onLookupStudentByIdentifier={handleLookupStudentByIdentifier}
             triggerToast={triggerToast}
+          />
+        ) : activeTab === 'donate' ? (
+          <DonationView
+            currentLang={currentLang}
+            t={t}
+            settings={settings}
+            onRecordDonation={handleRecordDonation}
           />
         ) : activeTab === 'staff' ? (
           <AdminDashboardView
@@ -1267,7 +1396,7 @@ export default function App() {
       {/* =========================================================================
           FLOATING WHATSAPP SUPPORT BUTTON (+94 75 888 8127)
           ========================================================================= */}
-      <div className="fixed bottom-6 left-6 z-40">
+      <div className="no-print fixed bottom-6 left-6 z-40">
         <a
           href="https://wa.me/94758888127?text=Assalamu%20Alaikum.%20I%20am%20contacting%20Sirajiyya%20Arabic%20College%20(Thampalakamam)."
           target="_blank"
@@ -1283,7 +1412,7 @@ export default function App() {
       {/* =========================================================================
           OFFICIAL FOOTER WITH COLLEGE LOGO & TRILINGUAL LABELS
           ========================================================================= */}
-      <footer className="bg-[#171917] text-[#F7F5EF] pt-14 pb-10 border-t border-white/10 text-xs">
+      <footer className="no-print bg-[#171917] text-[#F7F5EF] pt-14 pb-10 border-t border-white/10 text-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-10 border-b border-white/10">
             {/* Column 1: Logo & Identity */}

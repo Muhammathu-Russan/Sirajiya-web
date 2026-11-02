@@ -24,6 +24,7 @@ export interface LibraryBook {
   pages?: number;
   downloadAllowed: boolean;
   fileUrl: string;
+  coverImageUrl?: string;
   addedAt: string;
 }
 
@@ -164,7 +165,7 @@ export const INITIAL_SETTINGS: CollegeSettings = {
   },
   phone: '075 888 8127',
   whatsapp: '+94 75 888 8127',
-  email: 'sirajiyya2002@gmail.com',
+  email: 'info@sirajiyya-ac.lk',
   openingHours: {
     en: 'Always open',
     ta: 'எப்போதும் திறந்திருக்கும்',
@@ -562,6 +563,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       masoora: 'Masoora',
       newsEvents: 'News & Events',
       contact: 'Contact',
+      donate: 'Donate',
       staffPortal: 'Staff Login'
     },
     hero: {
@@ -571,6 +573,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
         'Located at Siraj Nagar, Thampalakamam, Trincomalee, Sirajiyya Arabic College nurtures students in two dedicated residential programmes: Hifl (Hifz) and Kitab (Shareeah).',
       applyBtn: 'Apply for Admission',
       payFeeBtn: 'Fee Payment & Santha',
+      donateBtn: 'Donate Now',
       exploreBtn: 'Explore Programmes'
     },
     homeSection: {
@@ -747,6 +750,30 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       methodCash: 'Cash / Treasury Office Receipt',
       santhaSubmitBtn: 'Submit Old Student Contribution (சந்தா) & Generate Invoice'
     },
+    donationPage: {
+      badge: 'Sadaqah Jariyah • Welfare & Scholarship Endowment',
+      title: 'Support Sacred Knowledge & Student Welfare',
+      subtitle: 'Your generous donation (Sadaqah, Lillah, or Zakat) directly supports residential Hifl & Kitab students, daily dining, scholarly books, and campus infrastructure at Sirajiyya Arabic College.',
+      selectPurposeLabel: '1. Choose Donation Purpose / Fund *',
+      purposes: {
+        sadaqah: 'General College Donation (Sadaqah Jariyah)',
+        meals: 'Student Hostel & Daily Meal Sponsorship',
+        zakat: 'Zakat / Lillah Poor Student Welfare Fund',
+        infrastructure: 'Mosque, Library & Classroom Development'
+      },
+      selectAmountLabel: '2. Select or Enter Donation Amount (LKR) *',
+      donorDetailsTitle: '3. Donor Information (For Official Receipt)',
+      donorNameLabel: 'Donor Full Name (or Anonymous) *',
+      donorNamePlaceholder: 'Enter your name or "Well-Wisher"',
+      donorPhoneLabel: 'Phone / WhatsApp Number *',
+      donorPhonePlaceholder: 'e.g. +94 75 888 8127',
+      donorNicLabel: 'NIC / Reference Number (Optional)',
+      donorNicPlaceholder: 'Optional NIC or Bank Slip Reference',
+      donorNoteLabel: 'Special Prayer Request / Note (Optional)',
+      donorNotePlaceholder: 'e.g. On behalf of parents / Marhoom...',
+      submitBtn: 'Complete Donation & Generate Official Receipt',
+      newDonationBtn: '← Make Another Donation'
+    },
     footer: {
       treasuryHeading: 'Admissions & Treasury',
       contactHeading: 'Official Contact Details',
@@ -772,6 +799,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       masoora: 'மஸூரா',
       newsEvents: 'செய்திகள் & நிகழ்வுகள்',
       contact: 'தொடர்பு',
+      donate: 'நன்கொடை',
       staffPortal: 'நிர்வாக உள்நுழைவு'
     },
     hero: {
@@ -781,6 +809,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
         'திருகோணமலை தம்பலகாமம் சிராஜ் நகரில் அமைந்துள்ள ஸிராஜிய்யா அரபுக் கல்லூரி, ஹிப்ழ் (Hifl) மற்றும் கிதாப் (Shareeah) ஆகிய இரு பிரதான உறைவிடக் கல்விப் பிரிவுகளில் சிறந்த மார்க்க அறிஞர்களை உருவாக்குகிறது.',
       applyBtn: 'மாணவர் சேர்க்கை விண்ணப்பம்',
       payFeeBtn: 'கட்டணம் & பழைய மாணவர் சந்தா',
+      donateBtn: 'நன்கொடை வழங்க',
       exploreBtn: 'கல்விப் பிரிவுகளைப் பார்க்க'
     },
     homeSection: {
@@ -957,6 +986,30 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       methodCash: 'ரொக்கம் / அலுவலக ரசீது (Cash Receipt)',
       santhaSubmitBtn: 'பழைய மாணவர் சந்தாவைச் சமர்ப்பித்து ரசீது (Invoice) பெறுக'
     },
+    donationPage: {
+      badge: 'ஸதகா ஜாரியா • மாணவர் நலன் & கல்வி நன்கொடை',
+      title: 'புனித மார்க்கக் கல்வி மற்றும் மாணவர் நலனுக்கு நன்கொடை அளியுங்கள்',
+      subtitle: 'உங்கள் மனமுவந்த நன்கொடைகள் (ஸதகா, லில்லாஹ், ஸகாத்) ஸிராஜிய்யா அரபுக் கல்லூரியின் உறைவிட மாணவர்களின் உணவு, தங்குமிடம், கிதாபுகள் மற்றும் கட்டிடப் பணிகளுக்கு நேரடியாகப் பயன்படுத்தப்படுகின்றன.',
+      selectPurposeLabel: '1. நன்கொடை நோக்கத்தைத் தெரிவு செய்க *',
+      purposes: {
+        sadaqah: 'பொதுக் கல்லூரி நன்கொடை (ஸதகா ஜாரியா)',
+        meals: 'மாணவர் உணவு மற்றும் விடுதிப் பராமரிப்பு',
+        zakat: 'ஸகாத் / லில்லாஹ் ஏழை மாணவர் நல நிதி',
+        infrastructure: 'பள்ளிவாசல், நூலகம் & வகுப்பறை அபிவிருத்தி'
+      },
+      selectAmountLabel: '2. நன்கொடைத் தொகையைத் தெரிவு செய்க அல்லது உள்ளிடுக (LKR) *',
+      donorDetailsTitle: '3. நன்கொடையாளர் விபரம் (உத்தியோகபூர்வ ரசீதுக்காக)',
+      donorNameLabel: 'நன்கொடையாளர் பெயர் *',
+      donorNamePlaceholder: 'உங்கள் பெயர் அல்லது "நலன்விரும்பி"',
+      donorPhoneLabel: 'தொலைபேசி / வாட்ஸ்அப் இலக்கம் *',
+      donorPhonePlaceholder: 'எ.கா: +94 75 888 8127',
+      donorNicLabel: 'NIC / வங்கி ரசீது எண் (விருப்பத்திற்குரியது)',
+      donorNicPlaceholder: 'NIC அல்லது வங்கி ஸ்லிப் எண்',
+      donorNoteLabel: 'துஆ வேண்டுகோள் / குறிப்பு (விருப்பத்திற்குரியது)',
+      donorNotePlaceholder: 'எ.கா: பெற்றோர்கள் / மர்ஹூம்களின் நன்மைக்காக...',
+      submitBtn: 'நன்கொடையைப் பதிவு செய்து உத்தியோகபூர்வ ரசீது பெறுக',
+      newDonationBtn: '← மற்றொரு நன்கொடை வழங்க'
+    },
     footer: {
       treasuryHeading: 'மாணவர் சேர்க்கை & நிதிப் பிரிவு',
       contactHeading: 'உத்தியோகபூர்வ தொடர்பு விபரங்கள்',
@@ -982,6 +1035,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       masoora: 'بوابة مسورة',
       newsEvents: 'الأخبار والفعاليات',
       contact: 'اتصل بنا',
+      donate: 'تبرع الآن',
       staffPortal: 'دخول الإدارة'
     },
     hero: {
@@ -991,6 +1045,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
         'تقع الكلية العربية السراجية في سراج نغار، تامبالاكامام، ترينكومالي، سريلانكا، وتضم قسمين علميين رئيسيين: قسم تحفيظ القرآن الكريم (الحفظ) وقسم العلوم الشرعية (الكتاب).',
       applyBtn: 'التقديم للقبول الآن',
       payFeeBtn: 'سداد الرسوم ومساهمة الخريجين',
+      donateBtn: 'تبرع للكلية',
       exploreBtn: 'تصفح الأقسام العلمية'
     },
     homeSection: {
@@ -1166,6 +1221,30 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       methodBank: 'تحويل بنكي مباشر / إيداع',
       methodCash: 'نقداً / إيصال مكتب الكلية',
       santhaSubmitBtn: 'إرسال مساهمة الخريجين وإصدار الفاتورة'
+    },
+    donationPage: {
+      badge: 'صدقة جارية • كفالة طلاب العلم والمشاريع الخيرية',
+      title: 'ساهم في دعم طلاب القرآن الكريم والعلوم الشرعية',
+      subtitle: 'تبرعاتكم الكريمة (الصدقة الجارية، الزكاة، كفالة إفطار وسكن الطلاب) تسهم مباشرة في رعاية طلاب قسمي الحفظ والشريعة في الكلية العربية السراجية.',
+      selectPurposeLabel: '١. اختر مصرف التبرع *',
+      purposes: {
+        sadaqah: 'تبرع عام للكلية (صدقة جارية)',
+        meals: 'كفالة إطعام وسكن الطلاب الداخليين',
+        zakat: 'صندوق الزكاة ورعاية الطلاب المحتاجين',
+        infrastructure: 'تطوير المسجد والمكتبة والفصول الدراسية'
+      },
+      selectAmountLabel: '٢. اختر أو أدخل مبلغ التبرع (LKR) *',
+      donorDetailsTitle: '٣. بيانات المتبرع (لإصدار الإيصال الرسمي)',
+      donorNameLabel: 'اسم المتبرع الكامل *',
+      donorNamePlaceholder: 'أدخل اسمك أو "فاعل خير"',
+      donorPhoneLabel: 'رقم الهاتف / واتساب *',
+      donorPhonePlaceholder: '+94 75 888 8127',
+      donorNicLabel: 'رقم الهوية أو إيصال البنك (اختياري)',
+      donorNicPlaceholder: 'رقم الإيصال البنكي أو الهوية',
+      donorNoteLabel: 'طلب دعاء خاص / ملاحظة (اختياري)',
+      donorNotePlaceholder: 'مثال: صدقة عن الوالدين...',
+      submitBtn: 'تأكيد التبرع وإصدار الإيصال الرسمي',
+      newDonationBtn: '← تقديم تبرع آخر'
     },
     footer: {
       treasuryHeading: 'القبول والشؤون المالية',

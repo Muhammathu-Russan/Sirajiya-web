@@ -1,46 +1,36 @@
 @import "tailwindcss";
+
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans Tamil', 'Noto Naskh Arabic', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Cormorant Garamond', 'Noto Sans Tamil', 'Noto Naskh Arabic', Georgia, serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
 @layer base {
-  :root {
-    --font-serif: 'Cormorant Garamond', 'Noto Naskh Arabic', 'Noto Sans Tamil', Georgia, serif;
-    --font-sans: 'Plus Jakarta Sans', 'Noto Sans Tamil', 'Cairo', system-ui, -apple-system, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  }
-
-  html[lang="ta"] {
-    --font-sans: 'Noto Sans Tamil', 'Plus Jakarta Sans', system-ui, sans-serif;
-    --font-serif: 'Noto Sans Tamil', 'Cormorant Garamond', serif;
-  }
-
-  html[lang="ar"] {
-    --font-sans: 'Cairo', 'Noto Naskh Arabic', 'Plus Jakarta Sans', system-ui, sans-serif;
-    --font-serif: 'Noto Naskh Arabic', 'Cairo', 'Cormorant Garamond', serif;
-  }
-
-  body {
+  html, body {
     font-family: var(--font-sans);
-    font-weight: 600;
+    background-color: #F7F5EF;
+    color: #171917;
+    font-weight: 500;
+    line-height: 1.65;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  p, li, span, label, input, select, textarea, td, th {
-    font-weight: 600;
-  }
-
-  h1, h2, h3, h4, .font-serif, strong, b, button {
+  h1, h2, h3, h4, .font-serif {
     font-family: var(--font-serif);
-    font-weight: 800;
-  }
-
-  button, input, select, textarea {
-    font-family: var(--font-sans);
-  }
-
-  .font-mono {
-    font-family: var(--font-mono);
     font-weight: 700;
-    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  p, li, td, th, label, input, select, textarea {
+    font-weight: 500;
+  }
+
+  strong, b {
+    font-weight: 700;
   }
 }
 
@@ -53,15 +43,6 @@
   }
 }
 
-@keyframes floatGentle {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
 @keyframes lanternSwing {
   0%, 100% {
     transform: rotate(-2.5deg);
@@ -71,41 +52,70 @@
   }
 }
 
-.animate-spin-slow {
-  animation: spinSlow 42s linear infinite;
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
 }
 
-.animate-float-gentle {
-  animation: floatGentle 5s ease-in-out infinite;
+.animate-spin-slow {
+  animation: spinSlow 36s linear infinite;
 }
 
 .animate-lantern {
-  transform-origin: top center;
-  animation: lanternSwing 6s ease-in-out infinite;
+  animation: lanternSwing 5s ease-in-out infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+.animate-float-gentle {
+  animation: floatGentle 4.5s ease-in-out infinite;
+}
+
+/* Item 3: Minimal cursor hover motion on page titles */
+.page-title-hover {
+  position: relative;
+  display: inline-block;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s ease;
+  cursor: default;
+}
+
+.page-title-hover::after {
+  content: '';
+  display: block;
+  width: 28px;
+  height: 2.5px;
+  margin: 6px auto 0;
+  border-radius: 9999px;
+  background-color: #B8A16A;
+  opacity: 0.55;
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+}
+
+.page-title-hover:hover {
+  transform: translateY(-2px);
+}
+
+.page-title-hover:hover::after {
+  width: 76px;
+  opacity: 1;
 }
 
 @media print {
-  body * {
-    visibility: hidden;
+  .no-print {
+    display: none !important;
   }
-  #printable-invoice, #printable-invoice * {
-    visibility: visible;
+
+  body, html {
+    background: #ffffff !important;
+    color: #171917 !important;
   }
+
   #printable-invoice {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
     box-shadow: none !important;
-    border: 1px solid #123C32 !important;
+    margin: 0 auto !important;
+    border-color: #123C32 !important;
   }
 }
+

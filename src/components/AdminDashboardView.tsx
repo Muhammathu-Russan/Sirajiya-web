@@ -237,6 +237,27 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
   const [bookTitleAr, setBookTitleAr] = useState('');
   const [bookAuthorEn, setBookAuthorEn] = useState('');
   const [bookCat, setBookCat] = useState<LibraryBook['category']>('Quranic Sciences');
+  const [bookCoverUrl, setBookCoverUrl] = useState<string>('');
+
+  const handleBookCoverFileChange = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    onLoaded: (dataUrl: string) => void
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      triggerToast('Cover image must be under 4 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onLoaded(reader.result);
+        triggerToast(`Cover photo "${file.name}" attached ✓`);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Masoora Answer State
   const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({});
@@ -1905,6 +1926,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     pages: 120,
                     downloadAllowed: true,
                     fileUrl: '/api/library/download/custom',
+                    coverImageUrl: bookCoverUrl || undefined,
                     addedAt: new Date().toISOString().slice(0, 10)
                   };
                   setBooks((prev) => [newBook, ...prev]);
@@ -1913,42 +1935,43 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   setBookTitleTa('');
                   setBookTitleAr('');
                   setBookAuthorEn('');
-                  triggerToast('Book added to Digital Library.');
+                  setBookCoverUrl('');
+                  triggerToast('Book added to Digital Library with cover photo.');
                 }}
-                className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 grid grid-cols-1 sm:grid-cols-2 gap-3"
+                className="p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 grid grid-cols-1 sm:grid-cols-2 gap-3.5 border border-black/10"
               >
                 <input
                   type="text"
                   value={bookTitleEn}
                   onChange={(e) => setBookTitleEn(e.target.value)}
                   placeholder="Book Title (English) *"
-                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                  className="px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <input
                   type="text"
                   value={bookTitleTa}
                   onChange={(e) => setBookTitleTa(e.target.value)}
                   placeholder="Book Title (Tamil)"
-                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                  className="px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <input
                   type="text"
                   value={bookTitleAr}
                   onChange={(e) => setBookTitleAr(e.target.value)}
                   placeholder="Book Title (Arabic)"
-                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                  className="px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <input
                   type="text"
                   value={bookAuthorEn}
                   onChange={(e) => setBookAuthorEn(e.target.value)}
                   placeholder="Author Name *"
-                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                  className="px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <select
                   value={bookCat}
                   onChange={(e) => setBookCat(e.target.value as any)}
-                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
+                  className="px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-extrabold"
                 >
                   <option value="Quranic Sciences">Quranic Sciences</option>
                   <option value="Hadith & Sunnah">Hadith & Sunnah</option>
@@ -1956,27 +1979,95 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   <option value="Arabic Language">Arabic Language</option>
                   <option value="Islamic Heritage">Islamic Heritage</option>
                 </select>
+
+                {/* Book Cover Photo Upload Option (ITEM 5) */}
+                <div className="p-3 rounded-xl bg-white border border-black/25 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <label
+                      htmlFor="book-cover-upload"
+                      className="block text-[11px] font-extrabold text-[#123C32] mb-1"
+                    >
+                      Upload Book Cover Photo (JPG/PNG/WebP)
+                    </label>
+                    <input
+                      id="book-cover-upload"
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) =>
+                        handleBookCoverFileChange(e, (dataUrl) => setBookCoverUrl(dataUrl))
+                      }
+                      className="text-[11px] font-bold w-full"
+                    />
+                  </div>
+                  {bookCoverUrl && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <img
+                        src={bookCoverUrl}
+                        alt="Cover Preview"
+                        className="w-10 h-14 object-cover rounded-lg border border-[#B8A16A]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setBookCoverUrl('')}
+                        className="px-2 py-1 rounded bg-red-100 text-red-800 text-[10px] font-extrabold"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
+                  className="sm:col-span-2 py-3 px-4 rounded-xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold shadow-sm cursor-pointer"
                 >
                   + Add Book to Library
                 </button>
               </form>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {books.map((b) => (
                   <div
                     key={b.id}
                     className="p-3.5 rounded-2xl border border-black/15 flex flex-wrap justify-between items-center gap-3 font-bold"
                   >
-                    <div>
-                      <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
-                        {b.title.en} / {b.title.ta} ({b.category})
+                    <div className="flex items-center gap-3">
+                      {b.coverImageUrl ? (
+                        <img
+                          src={b.coverImageUrl}
+                          alt={b.title.en}
+                          className="w-12 h-16 object-cover rounded-lg border border-[#B8A16A] shrink-0"
+                        />
+                      ) : (
+                        <div className="w-12 h-16 rounded-lg bg-[#123C32] text-[#B8A16A] flex items-center justify-center text-[10px] font-mono text-center p-1 shrink-0">
+                          No Cover
+                        </div>
+                      )}
+                      <div>
+                        <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                          {b.title.en} / {b.title.ta} ({b.category})
+                        </div>
+                        <div className="text-black/70 dark:text-white/70">{b.author.en}</div>
                       </div>
-                      <div className="text-black/70">{b.author.en}</div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="px-3 py-1.5 rounded-lg bg-[#F7F5EF] text-[#123C32] border border-black/20 font-extrabold cursor-pointer hover:bg-[#123C32]/10">
+                        <span>{b.coverImageUrl ? 'Change Cover Photo' : 'Upload Cover Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) =>
+                            handleBookCoverFileChange(e, (dataUrl) => {
+                              setBooks((prev) =>
+                                prev.map((item) =>
+                                  item.id === b.id ? { ...item, coverImageUrl: dataUrl } : item
+                                )
+                              );
+                            })
+                          }
+                          className="hidden"
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={() =>
@@ -1988,7 +2079,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             )
                           )
                         }
-                        className="px-3 py-1 rounded-lg border border-black/20 font-extrabold"
+                        className="px-3 py-1.5 rounded-lg border border-black/20 font-extrabold"
                       >
                         Download: {b.downloadAllowed ? 'Allowed' : 'Disabled'}
                       </button>

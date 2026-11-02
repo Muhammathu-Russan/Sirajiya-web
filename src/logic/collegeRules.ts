@@ -334,6 +334,89 @@ export function validateAdmissionApplication(
 }
 
 /**
+ * Validates individual steps of the 4-step Admission Application Wizard:
+ * Step 1: Student Personal Details
+ * Step 2: Father / Guardian Details
+ * Step 3: Educational Qualifications & Previous Madrasa Study
+ * Step 4: Document Uploads & Mandatory Tamil Declaration
+ */
+export function validateAdmissionWizardStep(
+  step: 1 | 2 | 3 | 4,
+  input: {
+    fullName: string;
+    nicOrPostalId: string;
+    dob: string;
+    permanentAddress: string;
+    preferredSection: string;
+    guardianName: string;
+    relationship: string;
+    guardianProfession: string;
+    telephone: string;
+    whatsapp: string;
+    educationalQualifications: string;
+    tamilDeclaration: string;
+    documents: UploadedDocumentMeta[];
+  }
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  if (step === 1) {
+    if (!input.fullName || input.fullName.trim().length < 3) {
+      errors.push('Applicant Full Name is required (minimum 3 characters).');
+    }
+    if (!input.nicOrPostalId || input.nicOrPostalId.trim().length < 4) {
+      errors.push('NIC or Postal ID Number is required.');
+    }
+    if (calculateAgeFromDob(input.dob) === null) {
+      errors.push('A valid Date of Birth is required.');
+    }
+    if (input.preferredSection !== 'Hifl' && input.preferredSection !== 'Shareeah') {
+      errors.push('Preferred Section must be either Hifl or Shareeah (Kitab).');
+    }
+    if (!input.permanentAddress || input.permanentAddress.trim().length < 5) {
+      errors.push('Permanent Residential Address is required.');
+    }
+  } else if (step === 2) {
+    if (!input.guardianName || input.guardianName.trim().length < 2) {
+      errors.push('Father / Guardian Full Name is required.');
+    }
+    if (!input.relationship || input.relationship.trim().length < 2) {
+      errors.push('Relationship to Applicant is required.');
+    }
+    if (!input.guardianProfession || input.guardianProfession.trim().length < 2) {
+      errors.push('Guardian Occupation / Profession is required.');
+    }
+    if (!input.telephone || input.telephone.trim().length < 7) {
+      errors.push('Telephone Number is required.');
+    }
+    if (!input.whatsapp || input.whatsapp.trim().length < 7) {
+      errors.push('WhatsApp Number is required.');
+    }
+  } else if (step === 3) {
+    if (!input.educationalQualifications || input.educationalQualifications.trim().length < 2) {
+      errors.push('School Educational Qualifications are required.');
+    }
+  } else if (step === 4) {
+    const hasNicOrPostalId = (input.documents || []).some(
+      (doc) => doc.category === 'nic_postal_id'
+    );
+    if (!hasNicOrPostalId) {
+      errors.push('NIC or Postal ID document upload is required.');
+    }
+    if (input.tamilDeclaration !== 'ஆம்') {
+      errors.push(
+        'You must select "ஆம்" (Yes) on the mandatory Tamil declaration to submit the application.'
+      );
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors
+  };
+}
+
+/**
  * Transitions an application status and, when marked "Selected", automatically creates
  * a permanent Student Record while preventing duplicates (matching on NIC/Postal ID or Name + DOB).
  */
