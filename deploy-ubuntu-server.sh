@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "=== [1/4] Updating Laravel PostgreSQL API Routes (/home/ubuntu/college/routes/api.php) ==="
+echo "=== [1/5] Updating Laravel PostgreSQL API & Web Routes (/home/ubuntu/college) ==="
 if [ -d "/home/ubuntu/college/routes" ]; then
 cat << 'PHP' > /home/ubuntu/college/routes/api.php
 <?php
@@ -301,50 +301,82 @@ Route::post('/admin/staff', function (Request $request) use ($getKv, $setKv) {
     return response()->json(['ok' => false], 400);
 });
 PHP
+
   cat << 'WEBPHP' > /home/ubuntu/college/routes/web.php
 <?php
 
 use Illuminate\Support\Facades\Route;
 
-Route::get('/{any?}', function () {
+$serveSpa = function () {
     $htmlPath = public_path('index.html');
     if (file_exists($htmlPath)) {
         return response(file_get_contents($htmlPath), 200)
             ->header('Content-Type', 'text/html; charset=UTF-8')
-            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->header('Pragma', 'no-cache')
+            ->header('Expires', '0');
     }
     return response('Sirajiyya Arabic College Portal Loading...', 200);
-})->where('any', '^(?!api).*$');
+};
+
+Route::get('/', $serveSpa);
+Route::fallback($serveSpa);
 WEBPHP
 fi
 
-echo "=== [2/4] Cleaning Old Build & Building Frontend Production Assets ==="
+echo "=== [2/5] Cleaning Old Build & Building Frontend Production Assets ==="
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
 rm -rf dist
 npm run build
-chown -R "${SUDO_USER:-ubuntu}:${SUDO_USER:-ubuntu}" . 2>/dev/null || true
 
-echo "=== [3/4] Deploying Built Frontend to All Active Web Roots ==="
-NGINX_ROOTS=$(grep -h -E "^\s*root\s+" /etc/nginx/sites-enabled/* /etc/nginx/conf.d/* 2>/dev/null | awk '{print $2}' | tr -d ';' | sort -u || true)
-ALL_TARGETS="/var/www/sirajiyya-ac.lk /var/www/html /home/ubuntu/college/public $NGINX_ROOTS"
+# Add cache-busting timestamp query parameter to JS/CSS assets inside dist/index.html
+BUILD_TS=$(date +%s)
+sed -i -E "s|(src=\"/assets/[^\"]+\.js)\"|\1?v=${BUILD_TS}\"|g" dist/index.html || true
+sed -i -E "s|(href=\"/assets/[^\"]+\.css)\"|\1?v=${BUILD_TS}\"|g" dist/index.html || true
 
+chown -R "${SUDO_USER:-ubuntu}:${SUDO_USER:-ubuntu}" "$SCRIPT_DIR" 2>/dev/null || true
+
+echo "=== [3/5] Discovering Active Web Roots & Syncing Built Frontend ==="
+echo " -> Active Nginx server_name / root / proxy_pass configuration:"
+grep -rnE "^\s*(server_name|root|proxy_pass)\s+" /etc/nginx/sites-enabled/ /etc/nginx/conf.d/ 2>/dev/null || true
+
+NGINX_ROOTS=$(grep -rhE "^\s*root\s+" /etc/nginx/ 2>/dev/null | awk '{print $2}' | tr -d ';' | sort -u || true)
+EXISTING_HTML_DIRS=$(find /var/www /home/ubuntu /usr/share/nginx -maxdepth 4 -name "index.html" \
+  -not -path "*/node_modules/*" \
+  -not -path "$SCRIPT_DIR/*" \
+  -exec dirname {} \; 2>/dev/null | sort -u || true)
+
+ALL_TARGETS="/var/www/sirajiyya-ac.lk /var/www/sirajiyya-ac.lk/public /var/www/sirajiyya-ac.lk/dist /var/www/html /home/ubuntu/college/public $NGINX_ROOTS $EXISTING_HTML_DIRS"
+
+SYNCED_LIST=""
 for TARGET_DIR in $ALL_TARGETS; do
   if [ -n "$TARGET_DIR" ] && [ -d "$TARGET_DIR" ]; then
+    case " $SYNCED_LIST " in
+      *" $TARGET_DIR "*) continue ;;
+    esac
+    SYNCED_LIST="$SYNCED_LIST $TARGET_DIR"
     echo " -> Syncing fresh dist/* to $TARGET_DIR"
     rm -rf "$TARGET_DIR/assets"
-    cp -r dist/* "$TARGET_DIR"/
+    cp -rf dist/* "$TARGET_DIR"/
+    # Remove any stray index.php or debian default html in static roots (except Laravel's /home/ubuntu/college/public)
+    if [ "$TARGET_DIR" != "/home/ubuntu/college/public" ] && [ ! -f "$TARGET_DIR/../artisan" ]; then
+      rm -f "$TARGET_DIR/index.php" "$TARGET_DIR/index.nginx-debian.html" "$TARGET_DIR/index.htm" 2>/dev/null || true
+    fi
   fi
 done
 
 if [ -d "/home/ubuntu/college/resources/views" ]; then
-  for BLADE_FILE in "/home/ubuntu/college/resources/views/welcome.blade.php" "/home/ubuntu/college/resources/views/app.blade.php"; do
-    if [ -f "$BLADE_FILE" ]; then
-      cp dist/index.html "$BLADE_FILE"
-    fi
-  done
+  while IFS= read -r -d '' BLADE_FILE; do
+    echo " -> Updating Laravel Blade view: $BLADE_FILE"
+    cp -f dist/index.html "$BLADE_FILE"
+  done < <(find /home/ubuntu/college/resources/views -maxdepth 2 -name "*.blade.php" -print0 2>/dev/null)
 fi
 
-echo "=== [4/4] Clearing Laravel Cache & Reloading Web Services ==="
+echo "=== [4/5] Clearing Laravel Cache & Restarting Services ==="
 if [ -f "/home/ubuntu/college/artisan" ]; then
+  rm -f /home/ubuntu/college/bootstrap/cache/routes*.php /home/ubuntu/college/bootstrap/cache/config.php 2>/dev/null || true
+  rm -rf /home/ubuntu/college/storage/framework/views/*.php 2>/dev/null || true
   php /home/ubuntu/college/artisan optimize:clear || true
   php /home/ubuntu/college/artisan view:clear || true
   php /home/ubuntu/college/artisan config:clear || true
@@ -353,9 +385,16 @@ fi
 
 if command -v pm2 >/dev/null 2>&1; then
   pm2 restart all 2>/dev/null || true
+  sudo -u ubuntu pm2 restart all 2>/dev/null || true
 fi
 
 systemctl reload nginx || systemctl restart nginx || true
-systemctl restart php8.3-fpm || systemctl restart php8.2-fpm || true
+systemctl restart php8.3-fpm || systemctl restart php8.2-fpm || systemctl restart php8.1-fpm || true
+
+echo "=== [5/5] Verifying Live Deployment ==="
+EXPECTED_JS=$(grep -oE 'index-[A-Za-z0-9_-]+\.js' dist/index.html | head -n 1 || true)
+LOCAL_SERVED_JS=$(curl -skL http://127.0.0.1 -H "Host: sirajiyya-ac.lk" | grep -oE 'index-[A-Za-z0-9_-]+\.js' | head -n 1 || true)
+echo " -> Built JS Asset in dist/index.html : ${EXPECTED_JS:-unknown}"
+echo " -> Local Nginx Served JS Asset       : ${LOCAL_SERVED_JS:-unknown}"
 
 echo "=== SIRAJIYYA ARABIC COLLEGE SERVER UPDATED SUCCESSFULLY! ==="

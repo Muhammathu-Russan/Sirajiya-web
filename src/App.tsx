@@ -1229,6 +1229,7 @@ export default function App() {
               { id: 'programmes', label: t.nav.programmes },
               { id: 'admissions', label: t.nav.admissions },
               { id: 'fees', label: t.nav.fees },
+              { id: 'donate', label: t.nav.donate || 'Donate' },
               { id: 'library', label: t.nav.library },
               { id: 'masoora', label: t.nav.masoora },
               { id: 'newsEvents', label: t.nav.newsEvents },
@@ -1260,7 +1261,7 @@ export default function App() {
                 setActiveTab('donate');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-[11.5px] font-extrabold shadow-xs transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-[11.5px] font-extrabold shadow-xs transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'donate'
                   ? 'bg-[#123C32] text-[#B8A16A] ring-2 ring-[#B8A16A]'
                   : 'bg-[#B8A16A] hover:bg-[#c9b37c] text-[#123C32]'
@@ -1561,6 +1562,13 @@ export default function App() {
                   className="hover:text-white"
                 >
                   {t.nav.fees}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('donate')}
+                  className="hover:text-white text-[#B8A16A]"
+                >
+                  {t.nav.donate || 'Donate'}
                 </button>
                 <button
                   type="button"

@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
     <title>Sirajiyya Arabic College | ஸிராஜிய்யா அரபுக் கல்லூரி | الكلية العربية السراجية</title>
     <meta name="description" content="Official institutional website and management portal of Sirajiyya Arabic College (MRCA/13/1/AC/135), No. 494, Siraj Nagar, Thampalakamam, Trincomalee, Sri Lanka. Offering Hifl (Hifz) and Kitab (Shareeah) programmes." />
     <meta property="og:title" content="Sirajiyya Arabic College — Thampalakamam, Trincomalee, Sri Lanka" />
@@ -17,6 +20,15 @@
   </head>
   <body class="bg-[#F7F5EF] text-[#171917] antialiased selection:bg-[#123C32] selection:text-[#F7F5EF]">
     <div id="root"></div>
+    <script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (registrations) {
+          for (var i = 0; i < registrations.length; i++) {
+            registrations[i].unregister();
+          }
+        });
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
