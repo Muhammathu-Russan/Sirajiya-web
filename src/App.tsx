@@ -358,7 +358,7 @@ export default function App() {
           setStudents((prev) => mergeArrayByKey(prev, data.students, 'studentId'));
         }
         if (Array.isArray(data.transactions) && data.transactions.length > 0) {
-          setTransactions((prev) => mergeArrayByKey(prev, data.transactions, 'id'));
+          setTransactions((prev) => mergeArrayByKey(prev, data.transactions, 'txnId'));
         }
         if (Array.isArray(data.invoices) && data.invoices.length > 0) {
           setInvoices((prev) => mergeArrayByKey(prev, data.invoices, 'invoiceNumber'));
@@ -396,7 +396,7 @@ export default function App() {
           setStudents((prev) => mergeArrayByKey(prev, data.students, 'studentId'));
         }
         if (Array.isArray(data.transactions) && data.transactions.length > 0) {
-          setTransactions((prev) => mergeArrayByKey(prev, data.transactions, 'id'));
+          setTransactions((prev) => mergeArrayByKey(prev, data.transactions, 'txnId'));
         }
         if (Array.isArray(data.invoices) && data.invoices.length > 0) {
           setInvoices((prev) => mergeArrayByKey(prev, data.invoices, 'invoiceNumber'));
@@ -763,11 +763,11 @@ export default function App() {
       prev.map((st) => {
         if (st.status !== 'Active') return st;
         billedCount++;
-        const fee = st.monthlyFeeLkr || settings.programmeFees[st.section] || 0;
+        const fee = st.monthlyFeeLkr || settings.programmeFees[st.programme] || 0;
         if (fee <= 0) return st;
 
         let newAdvance = st.advanceCreditLkr;
-        let newArrears = st.outstandingArrearsLkr;
+        let newArrears = st.outstandingBalanceLkr;
 
         if (newAdvance >= fee) {
           newAdvance -= fee;
@@ -781,7 +781,7 @@ export default function App() {
 
         return {
           ...st,
-          outstandingArrearsLkr: newArrears,
+          outstandingBalanceLkr: newArrears,
           advanceCreditLkr: newAdvance
         };
       })
@@ -993,7 +993,7 @@ export default function App() {
     };
     setFinanceEntries((prev) => [ledgerEntry, ...prev]);
 
-    fetch('/api/public/santha', {
+    fetch('/api/public/donations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
@@ -1138,7 +1138,7 @@ export default function App() {
               className="w-10 h-10 rounded-xl object-contain bg-white p-0.5 border border-[#B8A16A]/40 shadow-sm shrink-0"
             />
             <span className="text-xs sm:text-sm 2xl:text-base font-extrabold tracking-tight text-[#123C32] dark:text-[#F7F5EF] font-serif whitespace-nowrap">
-              {t.collegeName}
+              {settings.collegeName[currentLang] || settings.collegeName.en}
             </span>
           </button>
 
@@ -1433,7 +1433,7 @@ export default function App() {
                   </div>
                 </div>
               </div>
-              <p className="text-white/75 font-bold leading-relaxed">{t.tagline}</p>
+              <p className="text-white/75 font-bold leading-relaxed">{t.hero.subtitle}</p>
             </div>
 
             {/* Column 2: Programmes */}

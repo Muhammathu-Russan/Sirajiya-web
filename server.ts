@@ -68,19 +68,64 @@ function readDb(): DatabaseStore {
     if (fs.existsSync(DB_FILE)) {
       const raw = fs.readFileSync(DB_FILE, 'utf-8');
       const parsed = JSON.parse(raw);
+
+      const mergedSettings = {
+        ...INITIAL_SETTINGS,
+        ...(parsed.settings || {}),
+        email:
+          !parsed.settings?.email || parsed.settings?.email === 'sirajiyya2002@gmail.com'
+            ? INITIAL_SETTINGS.email
+            : parsed.settings.email
+      };
+
+      const rawBooks =
+        Array.isArray(parsed.books) && parsed.books.length > 0
+          ? parsed.books
+          : INITIAL_BOOKS;
+      const mergedBooks = rawBooks.map((book: any) => {
+        if (book.coverImageUrl) return book;
+        const seedMatch = INITIAL_BOOKS.find((b) => b.id === book.id);
+        return seedMatch?.coverImageUrl
+          ? { ...book, coverImageUrl: seedMatch.coverImageUrl }
+          : book;
+      });
+
+      const existingStaff: StaffAccount[] =
+        Array.isArray(parsed.staffAccounts) && parsed.staffAccounts.length > 0
+          ? parsed.staffAccounts
+          : [...DEFAULT_STAFF];
+      for (const seedStaff of DEFAULT_STAFF) {
+        if (
+          !existingStaff.some(
+            (s) => s.email.toLowerCase() === seedStaff.email.toLowerCase()
+          )
+        ) {
+          existingStaff.push(seedStaff);
+        }
+      }
+
       return {
-        settings: parsed.settings || INITIAL_SETTINGS,
-        programmes: Array.isArray(parsed.programmes) && parsed.programmes.length > 0 ? parsed.programmes : AUTHENTIC_PROGRAMMES,
-        books: Array.isArray(parsed.books) && parsed.books.length > 0 ? parsed.books : INITIAL_BOOKS,
-        masooraItems: Array.isArray(parsed.masooraItems) && parsed.masooraItems.length > 0 ? parsed.masooraItems : INITIAL_MASOORA_ITEMS,
-        news: Array.isArray(parsed.news) && parsed.news.length > 0 ? parsed.news : INITIAL_NEWS,
+        settings: mergedSettings,
+        programmes:
+          Array.isArray(parsed.programmes) && parsed.programmes.length > 0
+            ? parsed.programmes
+            : AUTHENTIC_PROGRAMMES,
+        books: mergedBooks,
+        masooraItems:
+          Array.isArray(parsed.masooraItems) && parsed.masooraItems.length > 0
+            ? parsed.masooraItems
+            : INITIAL_MASOORA_ITEMS,
+        news:
+          Array.isArray(parsed.news) && parsed.news.length > 0
+            ? parsed.news
+            : INITIAL_NEWS,
         applications: Array.isArray(parsed.applications) ? parsed.applications : [],
         appNicMap: parsed.appNicMap || {},
         students: Array.isArray(parsed.students) ? parsed.students : [],
         transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
         invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
         financeEntries: Array.isArray(parsed.financeEntries) ? parsed.financeEntries : [],
-        staffAccounts: Array.isArray(parsed.staffAccounts) && parsed.staffAccounts.length > 0 ? parsed.staffAccounts : DEFAULT_STAFF,
+        staffAccounts: existingStaff,
         auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : []
       };
     }
@@ -117,7 +162,26 @@ function writeDb(db: DatabaseStore) {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '25mb' }));
+
+  // 0. Server Health & Version Status
+  app.get('/api/health', (_req, res) => {
+    const db = readDb();
+    res.json({
+      ok: true,
+      institution: 'Sirajiyya Arabic College (MRCA/13/1/AC/135)',
+      email: db.settings?.email || INITIAL_SETTINGS.email,
+      counts: {
+        programmes: db.programmes.length,
+        books: db.books.length,
+        applications: db.applications.length,
+        students: db.students.length,
+        transactions: db.transactions.length,
+        invoices: db.invoices.length
+      },
+      timestamp: new Date().toISOString()
+    });
+  });
 
   // 1. Public & Bootstrap State
   app.get('/api/public/bootstrap', (_req, res) => {
@@ -206,8 +270,8 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // 6. Public Old Student Santha Contribution
-  app.post('/api/public/santha', (req, res) => {
+  // 6. Public Old Student Santha Contribution & Online Donations
+  app.post(['/api/public/santha', '/api/public/donations'], (req, res) => {
     const db = readDb();
     const { transaction, invoice, financeEntry } = req.body || {};
     if (transaction) db.transactions.unshift(transaction);
