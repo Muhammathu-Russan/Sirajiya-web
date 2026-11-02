@@ -1,17 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import {
   GraduationCap,
-  Upload,
   CheckCircle2,
   AlertCircle,
   Search,
-  CreditCard,
   UserCheck,
   Heart,
   FileCheck,
-  Lock,
-  Calendar,
-  Landmark
+  Lock
 } from 'lucide-react';
 import {
   calculateAgeFromDob,
@@ -38,6 +34,7 @@ interface AdmissionsViewProps {
   applications: AdmissionApplication[];
   defaultSection: ProgrammeCode;
   onSubmitApplication: (app: AdmissionApplication, nicNumber: string) => void;
+  onLookupApplicationByRef?: (ref: string) => Promise<AdmissionApplication | null>;
   triggerToast: (msg: string) => void;
 }
 
@@ -48,8 +45,11 @@ export function AdmissionsView({
   applications,
   defaultSection,
   onSubmitApplication,
+  onLookupApplicationByRef,
   triggerToast
 }: AdmissionsViewProps) {
+  const adm = t.admission || {};
+
   // Reference Lookup State
   const [refQuery, setRefQuery] = useState('');
   const [foundApp, setFoundApp] = useState<AdmissionApplication | null>(null);
@@ -84,7 +84,6 @@ export function AdmissionsView({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Read first 4 bytes to verify real MIME magic header
     let magicHeaderHex: string | undefined;
     try {
       const slice = file.slice(0, 4);
@@ -124,25 +123,7 @@ export function AdmissionsView({
       ...prev.filter((d) => d.category !== category),
       newDoc
     ]);
-    triggerToast(`Private document "${file.name}" validated and encrypted for storage.`);
-  };
-
-  const attachVerifiedNicPdfSample = () => {
-    const sampleDoc: UploadedDocumentMeta = {
-      id: `doc-${Date.now()}`,
-      originalName: 'applicant_nic_postal_id.pdf',
-      storedPrivateName: `private_doc_${Date.now()}_nic.pdf`,
-      mimeType: 'application/pdf',
-      sizeBytes: 184320,
-      category: 'nic_postal_id',
-      uploadedAt: new Date().toISOString(),
-      magicHeaderHex: '25504446'
-    };
-    setDocuments((prev) => [
-      ...prev.filter((d) => d.category !== 'nic_postal_id'),
-      sampleDoc
-    ]);
-    triggerToast('NIC / Postal ID PDF attached to private storage.');
+    triggerToast(`${file.name} ✓`);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -225,33 +206,44 @@ export function AdmissionsView({
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
       {/* Header */}
       <div className="text-center max-w-3xl mx-auto">
-        <div className="text-xs font-mono text-[#B8A16A] font-bold">
-          {settings.registrationNumber} • Hifl (Hifz) & Kitab (Shareeah)
+        <div className="text-xs font-mono text-[#B8A16A] font-extrabold">
+          {settings.registrationNumber}
         </div>
-        <h1 className="text-3xl sm:text-4xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-2">
-          {t.admission.title}
+        <h1 className="text-3xl sm:text-4xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-2">
+          {adm.title}
         </h1>
-        <p className="text-xs sm:text-sm text-black/70 dark:text-white/70 mt-2">
-          {t.admission.subtitle}
+        <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-2">
+          {adm.subtitle}
         </p>
       </div>
 
-      {/* Check Application Status By Reference Number */}
-      <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 shadow-sm space-y-4">
-        <h2 className="text-base font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-          {t.admission.checkStatusTitle}
+      {/* Check Application Status By Reference Number Only */}
+      <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 shadow-sm space-y-4">
+        <h2 className="text-base sm:text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+          {adm.checkStatusTitle}
         </h2>
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             const q = refQuery.trim().toUpperCase();
+            if (!q) return;
+
+            if (onLookupApplicationByRef) {
+              const remoteMatch = await onLookupApplicationByRef(q);
+              if (remoteMatch) {
+                setFoundApp(remoteMatch);
+                setRefError('');
+                return;
+              }
+            }
+
             const match = applications.find((a) => a.referenceNumber.toUpperCase() === q);
             if (match) {
               setFoundApp(match);
               setRefError('');
             } else {
               setFoundApp(null);
-              setRefError('No application found with that Reference Number.');
+              setRefError(adm.notFoundMsg || 'No application found with that Reference Number.');
             }
           }}
           className="flex flex-col sm:flex-row gap-3"
@@ -260,40 +252,39 @@ export function AdmissionsView({
             type="text"
             value={refQuery}
             onChange={(e) => setRefQuery(e.target.value)}
-            placeholder={t.admission.checkStatusPlaceholder}
-            aria-label="Application Reference Number"
-            className="flex-1 px-4 py-2.5 rounded-xl border border-black/20 text-xs font-mono bg-[#F7F5EF]/50 dark:bg-black/20"
+            placeholder={adm.checkStatusPlaceholder}
+            aria-label={adm.checkStatusPlaceholder}
+            className="flex-1 px-4 py-3 rounded-xl border border-black/25 text-xs sm:text-sm font-mono font-bold bg-[#F7F5EF]/60 dark:bg-black/20"
           />
           <button
             type="submit"
-            className="px-6 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-bold hover:bg-[#1B4D3E] whitespace-nowrap shrink-0"
+            className="px-6 py-3 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs sm:text-sm font-extrabold hover:bg-[#1B4D3E] whitespace-nowrap shrink-0"
           >
-            Check Status
+            {adm.checkStatusBtn || 'Check Status'}
           </button>
         </form>
-        {refError && <p className="text-xs text-red-700">{refError}</p>}
+        {refError && <p className="text-xs sm:text-sm font-bold text-red-700">{refError}</p>}
         {foundApp && (
-          <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-[#B8A16A]/40 text-xs space-y-1.5">
+          <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border-2 border-[#B8A16A]/50 text-xs sm:text-sm font-bold space-y-1.5">
             <div className="flex flex-wrap justify-between gap-2">
-              <span className="font-mono font-bold text-[#123C32] dark:text-[#B8A16A]">
-                Ref: {foundApp.referenceNumber}
+              <span className="font-mono font-extrabold text-[#123C32] dark:text-[#B8A16A]">
+                {adm.referenceLabel}: {foundApp.referenceNumber}
               </span>
-              <span className="font-bold text-emerald-800 dark:text-emerald-400">
-                Status: {foundApp.status}
+              <span className="font-extrabold text-emerald-800 dark:text-emerald-400">
+                {foundApp.status}
               </span>
             </div>
             <div>
-              <strong>Applicant:</strong> {foundApp.fullName} • <strong>Section:</strong>{' '}
-              {foundApp.preferredSection === 'Hifl' ? 'Hifl (Hifz)' : 'Kitab (Shareeah)'}
+              {foundApp.fullName} • {foundApp.preferredSection === 'Hifl' ? 'Hifl (Hifz)' : 'Kitab (Shareeah)'}
             </div>
             {foundApp.interviewDate && (
-              <div className="text-[#123C32] dark:text-[#B8A16A] font-semibold">
-                Scheduled Interview: {foundApp.interviewDate} at {foundApp.interviewTime || '09:30 AM'}
+              <div className="text-[#123C32] dark:text-[#B8A16A] font-extrabold">
+                Interview: {foundApp.interviewDate} ({foundApp.interviewTime || '09:30 AM'})
               </div>
             )}
             {foundApp.createdStudentId && (
-              <div className="font-mono font-bold text-emerald-800">
-                Assigned Permanent Student ID: {foundApp.createdStudentId}
+              <div className="font-mono font-extrabold text-emerald-800">
+                Student ID: {foundApp.createdStudentId}
               </div>
             )}
           </div>
@@ -302,12 +293,12 @@ export function AdmissionsView({
 
       {/* When Intake is Closed */}
       {!settings.intakeOpen ? (
-        <div className="p-10 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#B8A16A]/40 text-center space-y-4 shadow-md">
+        <div className="p-10 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#B8A16A]/50 text-center space-y-4 shadow-md">
           <Lock className="w-10 h-10 text-[#B8A16A] mx-auto" />
-          <h2 className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-            Admissions Intake Currently Closed / மாணவர் சேர்க்கை மூடப்பட்டுள்ளது / باب القبول مغلق حالياً
+          <h2 className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            {adm.closedTitle}
           </h2>
-          <p className="text-sm text-black/75 dark:text-white/75 max-w-2xl mx-auto leading-relaxed">
+          <p className="text-sm font-bold text-[#171917] dark:text-white/90 max-w-2xl mx-auto leading-relaxed">
             {settings.intakeClosedMessage[currentLang] || settings.intakeClosedMessage.en}
           </p>
         </div>
@@ -316,78 +307,72 @@ export function AdmissionsView({
         <div className="p-8 sm:p-10 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#B8A16A] shadow-xl space-y-6 text-center">
           <CheckCircle2 className="w-12 h-12 text-emerald-700 mx-auto" />
           <div className="space-y-1">
-            <div className="text-xs font-mono uppercase text-[#B8A16A] font-bold">
-              Application Recorded Successfully
+            <div className="text-xs font-mono uppercase text-[#B8A16A] font-extrabold">
+              {adm.recordedBadge}
             </div>
-            <h2 className="text-2xl sm:text-3xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-              Reference Number: <span className="font-mono">{submittedApplication.referenceNumber}</span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              {adm.referenceLabel}: <span className="font-mono">{submittedApplication.referenceNumber}</span>
             </h2>
-            <p className="text-xs text-black/65 dark:text-white/70">
-              Please save this reference number. Our Admissions Committee will review your documents and notify you of your interview date via Phone/WhatsApp ({submittedApplication.whatsapp}).
+            <p className="text-xs sm:text-sm font-bold text-[#171917]/85 dark:text-white/85 max-w-xl mx-auto">
+              {adm.saveRefNotice}
             </p>
           </div>
 
-          <div className="max-w-lg mx-auto p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 text-left rtl:text-right text-xs space-y-2 border border-black/10">
-            <div><strong>Applicant Name:</strong> {submittedApplication.fullName}</div>
-            <div><strong>Date of Birth & Age:</strong> {submittedApplication.dob} ({submittedApplication.age} years)</div>
-            <div><strong>Preferred Section:</strong> {submittedApplication.preferredSection === 'Hifl' ? 'Hifl (Hifz)' : 'Kitab (Shareeah)'}</div>
-            <div><strong>Guardian:</strong> {submittedApplication.guardianName} ({submittedApplication.relationship})</div>
-            <div><strong>Private Documents Stored:</strong> {submittedApplication.documents.length} file(s) encrypted</div>
+          <div className="max-w-lg mx-auto p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 text-left rtl:text-right text-xs sm:text-sm font-bold space-y-2 border border-black/15">
+            <div><strong>{adm.fullNameLabel}</strong> {submittedApplication.fullName}</div>
+            <div><strong>{adm.dobLabel}</strong> {submittedApplication.dob} ({submittedApplication.age} {adm.yearsUnit})</div>
+            <div><strong>{adm.sectionLabel}</strong> {submittedApplication.preferredSection === 'Hifl' ? 'Hifl (Hifz)' : 'Kitab (Shareeah)'}</div>
+            <div><strong>{adm.guardianNameLabel}</strong> {submittedApplication.guardianName} ({submittedApplication.relationship})</div>
           </div>
 
           <button
             type="button"
             onClick={() => setSubmittedApplication(null)}
-            className="px-6 py-2.5 rounded-full bg-[#123C32] text-[#F7F5EF] text-xs font-bold"
+            className="px-6 py-3 rounded-full bg-[#123C32] text-[#F7F5EF] text-xs sm:text-sm font-extrabold"
           >
-            Submit Another Application
+            {adm.submitAnotherBtn}
           </button>
         </div>
       ) : (
-        /* Complete Official Admission Application Form (English + Tamil + Arabic) */
+        /* Complete Official Admission Application Form */
         <form
           onSubmit={handleSubmit}
-          className="bg-white dark:bg-[#152E26] rounded-3xl shadow-xl border border-[#123C32]/15 overflow-hidden"
+          className="bg-white dark:bg-[#152E26] rounded-3xl shadow-xl border-2 border-[#123C32]/15 overflow-hidden"
         >
           <div className="bg-[#123C32] px-6 sm:px-8 py-5 text-[#F7F5EF] flex flex-wrap justify-between items-center gap-3">
             <div>
-              <div className="text-xs font-mono text-[#B8A16A]">
-                Intake Open: {settings.intakeOpenDate} to {settings.intakeCloseDate}
+              <div className="text-xs font-mono font-bold text-[#B8A16A]">
+                {adm.intakePeriodLabel}: {settings.intakeOpenDate} – {settings.intakeCloseDate}
               </div>
-              <h2 className="text-lg font-bold font-serif">
-                Official Application Form — विண்ணப்பப் படிவம் — استمارة القبول
+              <h2 className="text-lg sm:text-xl font-extrabold font-serif mt-0.5">
+                {adm.formHeader}
               </h2>
             </div>
-            <span className="text-xs font-mono text-white/80">
-              Private Encrypted Document Storage
+            <span className="text-xs font-mono font-bold text-[#B8A16A]">
+              {settings.registrationNumber}
             </span>
           </div>
 
-          <div className="p-6 sm:p-10 space-y-8 text-xs">
+          <div className="p-6 sm:p-10 space-y-8 text-xs sm:text-sm">
             {formErrors.length > 0 && (
-              <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 space-y-1">
-                <div className="font-bold flex items-center gap-1.5">
+              <div className="p-4 rounded-2xl bg-red-50 border-2 border-red-200 text-red-900 font-bold space-y-1">
+                <div className="font-extrabold flex items-center gap-1.5">
                   <AlertCircle className="w-4 h-4" />
-                  <span>Please complete all required fields:</span>
+                  <span>{formErrors[0]}</span>
                 </div>
-                <ul className="list-disc list-inside space-y-0.5">
-                  {formErrors.map((err, i) => (
-                    <li key={i}>{err}</li>
-                  ))}
-                </ul>
               </div>
             )}
 
             {/* Section 1: Applicant Personal Details */}
             <div className="space-y-4">
-              <h3 className="text-base font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] border-b border-black/10 pb-2">
-                1. Applicant Information / மாணவர் விபரம் / بيانات الطالب
+              <h3 className="text-base sm:text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] border-b border-black/15 pb-2">
+                {adm.sec1Title}
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="sm:col-span-2">
-                  <label className="block font-semibold mb-1" htmlFor="adm-fullname">
-                    Full Name / முழுப் பெயர் / الاسم الكامل *
+                  <label className="block font-extrabold mb-1" htmlFor="adm-fullname">
+                    {adm.fullNameLabel}
                   </label>
                   <input
                     id="adm-fullname"
@@ -395,14 +380,14 @@ export function AdmissionsView({
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Enter Applicant Full Legal Name"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20"
+                    placeholder={adm.fullNamePlaceholder}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-nic">
-                    NIC or Postal ID No. / அடையாள எண் *
+                  <label className="block font-extrabold mb-1" htmlFor="adm-nic">
+                    {adm.nicLabel}
                   </label>
                   <input
                     id="adm-nic"
@@ -410,14 +395,14 @@ export function AdmissionsView({
                     required
                     value={nicOrPostalId}
                     onChange={(e) => setNicOrPostalId(e.target.value)}
-                    placeholder="e.g. 201019402812 or Postal ID"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20 font-mono"
+                    placeholder={adm.nicPlaceholder}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-dob">
-                    Date of Birth / பிறந்த திகதி / تاريخ الميلاد *
+                  <label className="block font-extrabold mb-1" htmlFor="adm-dob">
+                    {adm.dobLabel}
                   </label>
                   <input
                     id="adm-dob"
@@ -425,41 +410,41 @@ export function AdmissionsView({
                     required
                     value={dob}
                     onChange={(e) => setDob(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20 font-mono"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-age">
-                    Age (Auto-calculated / வயது / العمر)
+                  <label className="block font-extrabold mb-1" htmlFor="adm-age">
+                    {adm.ageLabel}
                   </label>
                   <input
                     id="adm-age"
                     type="text"
                     readOnly
-                    value={calculatedAge !== null ? `${calculatedAge} Years` : 'Invalid DOB'}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/15 bg-black/5 dark:bg-white/5 font-mono font-bold text-[#123C32] dark:text-[#B8A16A]"
+                    value={calculatedAge !== null ? `${calculatedAge} ${adm.yearsUnit}` : '—'}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-black/5 dark:bg-white/5 font-mono font-extrabold text-[#123C32] dark:text-[#B8A16A]"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-section">
-                    Preferred Section / விரும்பும் பிரிவு / القسم المطلوب *
+                  <label className="block font-extrabold mb-1" htmlFor="adm-section">
+                    {adm.sectionLabel}
                   </label>
                   <select
                     id="adm-section"
                     value={preferredSection}
                     onChange={(e) => setPreferredSection(e.target.value as ProgrammeCode)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-white dark:bg-[#152E26] font-bold text-[#123C32] dark:text-[#F7F5EF]"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white dark:bg-[#152E26] font-extrabold text-[#123C32] dark:text-[#F7F5EF]"
                   >
                     <option value="Hifl">Hifl (Hifz — ஹிப்ழ் பிரிவு)</option>
-                    <option value="Shareeah">Shareeah / Kitab (கிதாப் பிரிவு)</option>
+                    <option value="Shareeah">Kitab (Shareeah — கிதாப் பிரிவு)</option>
                   </select>
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="block font-semibold mb-1" htmlFor="adm-address">
-                    Permanent Address / நிரந்தர முகவரி / العنوان الدائم *
+                  <label className="block font-extrabold mb-1" htmlFor="adm-address">
+                    {adm.addressLabel}
                   </label>
                   <input
                     id="adm-address"
@@ -467,8 +452,8 @@ export function AdmissionsView({
                     required
                     value={permanentAddress}
                     onChange={(e) => setPermanentAddress(e.target.value)}
-                    placeholder="House No, Street, Town, District"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20"
+                    placeholder={adm.addressPlaceholder}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-bold"
                   />
                 </div>
               </div>
@@ -476,14 +461,14 @@ export function AdmissionsView({
 
             {/* Section 2: Educational Qualifications & Previous Arabic College */}
             <div className="space-y-4">
-              <h3 className="text-base font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] border-b border-black/10 pb-2">
-                2. Educational Qualifications & Previous Arabic College / கல்வித் தகைமைகள்
+              <h3 className="text-base sm:text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] border-b border-black/15 pb-2">
+                {adm.sec2Title}
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="sm:col-span-3">
-                  <label className="block font-semibold mb-1" htmlFor="adm-edu">
-                    Educational Qualifications / கல்வித் தகைமை / المؤهلات التعليمية *
+                  <label className="block font-extrabold mb-1" htmlFor="adm-edu">
+                    {adm.eduLabel}
                   </label>
                   <input
                     id="adm-edu"
@@ -491,42 +476,41 @@ export function AdmissionsView({
                     required
                     value={educationalQualifications}
                     onChange={(e) => setEducationalQualifications(e.target.value)}
-                    placeholder="e.g. Grade 8 / Grade 9 / G.C.E. O/L completed"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20"
+                    placeholder={adm.eduPlaceholder}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-prev-college">
-                    Previous Arabic College Name (முன்னைய மத்ரஸா பெயர்)
+                  <label className="block font-extrabold mb-1" htmlFor="adm-prev-college">
+                    {adm.prevCollegeLabel}
                   </label>
                   <input
                     id="adm-prev-college"
                     type="text"
                     value={prevCollegeName}
                     onChange={(e) => setPrevCollegeName(e.target.value)}
-                    placeholder="If applicable"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-prev-year">
-                    Last Year of Study (இறுதியாகக் கற்ற ஆண்டு)
+                  <label className="block font-extrabold mb-1" htmlFor="adm-prev-year">
+                    {adm.prevYearLabel}
                   </label>
                   <input
                     id="adm-prev-year"
                     type="text"
                     value={prevLastYear}
                     onChange={(e) => setPrevLastYear(e.target.value)}
-                    placeholder="e.g. 2025"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20 font-mono"
+                    placeholder="2025"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-juz">
-                    Juz Memorised (மனனம் செய்த ஜுஸ்உக்கள்)
+                  <label className="block font-extrabold mb-1" htmlFor="adm-juz">
+                    {adm.juzLabel}
                   </label>
                   <input
                     id="adm-juz"
@@ -535,7 +519,7 @@ export function AdmissionsView({
                     max={30}
                     value={prevJuzMemorised}
                     onChange={(e) => setPrevJuzMemorised(Number(e.target.value))}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20 font-mono"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-bold"
                   />
                 </div>
               </div>
@@ -543,14 +527,14 @@ export function AdmissionsView({
 
             {/* Section 3: Father / Guardian Details */}
             <div className="space-y-4">
-              <h3 className="text-base font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] border-b border-black/10 pb-2">
-                3. Father / Guardian Details / பெற்றோர் அல்லது பாதுகாவலர் விபரம் / بيانات ولي الأمر
+              <h3 className="text-base sm:text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] border-b border-black/15 pb-2">
+                {adm.sec3Title}
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-guardian">
-                    Father / Guardian Name (பெயர்) *
+                  <label className="block font-extrabold mb-1" htmlFor="adm-guardian">
+                    {adm.guardianNameLabel}
                   </label>
                   <input
                     id="adm-guardian"
@@ -558,14 +542,13 @@ export function AdmissionsView({
                     required
                     value={guardianName}
                     onChange={(e) => setGuardianName(e.target.value)}
-                    placeholder="Guardian Full Name"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-rel">
-                    Relationship (உறவுமுறை) *
+                  <label className="block font-extrabold mb-1" htmlFor="adm-rel">
+                    {adm.relationshipLabel}
                   </label>
                   <input
                     id="adm-rel"
@@ -573,14 +556,13 @@ export function AdmissionsView({
                     required
                     value={relationship}
                     onChange={(e) => setRelationship(e.target.value)}
-                    placeholder="Father / Mother / Uncle"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-prof">
-                    Guardian Profession (தொழில்) *
+                  <label className="block font-extrabold mb-1" htmlFor="adm-prof">
+                    {adm.professionLabel}
                   </label>
                   <input
                     id="adm-prof"
@@ -588,14 +570,13 @@ export function AdmissionsView({
                     required
                     value={guardianProfession}
                     onChange={(e) => setGuardianProfession(e.target.value)}
-                    placeholder="Profession / Occupation"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-tel">
-                    Telephone (தொலைபேசி இலக்கம்) *
+                  <label className="block font-extrabold mb-1" htmlFor="adm-tel">
+                    {adm.telephoneLabel}
                   </label>
                   <input
                     id="adm-tel"
@@ -604,13 +585,13 @@ export function AdmissionsView({
                     value={telephone}
                     onChange={(e) => setTelephone(e.target.value)}
                     placeholder="075 888 8127"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20 font-mono"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-bold"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1" htmlFor="adm-wa">
-                    WhatsApp Number (வாட்ஸ்அப் இலக்கம்) *
+                  <label className="block font-extrabold mb-1" htmlFor="adm-wa">
+                    {adm.whatsappLabel}
                   </label>
                   <input
                     id="adm-wa"
@@ -619,83 +600,76 @@ export function AdmissionsView({
                     value={whatsapp}
                     onChange={(e) => setWhatsapp(e.target.value)}
                     placeholder="+94 75 888 8127"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20 font-mono"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-bold"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Section 4: Private Document Uploads */}
+            {/* Section 4: Required Document Uploads (No internal remarks) */}
             <div className="space-y-4">
-              <h3 className="text-base font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] border-b border-black/10 pb-2">
-                4. Private Document Uploads (NIC / Postal ID Required) / ஆவணங்கள் பதிவேற்றம்
+              <h3 className="text-base sm:text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] border-b border-black/15 pb-2">
+                {adm.sec4Title}
               </h3>
-              <p className="text-black/60 dark:text-white/60">
-                Allowed formats: PDF, JPG, PNG (Max 5 MB). Files are renamed and stored in private storage accessible only to authorised admission officers.
+              <p className="font-bold text-[#171917]/80 dark:text-white/80">
+                {adm.uploadHint}
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="p-4 rounded-2xl border border-[#123C32]/20 bg-[#F7F5EF]/50 dark:bg-black/20 space-y-2">
-                  <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">
-                    1. NIC or Postal ID (Required *)
+                <div className="p-4 rounded-2xl border-2 border-[#123C32]/20 bg-[#F7F5EF]/60 dark:bg-black/20 space-y-2">
+                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    {adm.doc1Label}
                   </div>
                   <input
                     type="file"
                     accept=".pdf,.jpg,.jpeg,.png"
-                    aria-label="Upload NIC or Postal ID"
+                    aria-label={adm.doc1Label}
                     onChange={(e) => handleFileUpload(e, 'nic_postal_id')}
-                    className="text-[11px] w-full"
+                    className="text-xs font-bold w-full"
                   />
-                  <div className="pt-1 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={attachVerifiedNicPdfSample}
-                      className="px-2.5 py-1 rounded-lg bg-[#123C32]/10 hover:bg-[#123C32]/20 text-[#123C32] dark:text-[#B8A16A] font-semibold text-[11px]"
-                    >
-                      Attach Verified NIC PDF
-                    </button>
-                    {nicUploaded && (
-                      <span className="text-emerald-700 font-bold text-[11px]">Attached ✓</span>
-                    )}
-                  </div>
+                  {nicUploaded && (
+                    <div className="text-emerald-800 dark:text-emerald-400 font-extrabold text-xs">
+                      {adm.attachedBadge}
+                    </div>
+                  )}
                 </div>
 
-                <div className="p-4 rounded-2xl border border-black/10 bg-[#F7F5EF]/50 dark:bg-black/20 space-y-2">
-                  <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">
-                    2. Educational Certificates (Optional)
+                <div className="p-4 rounded-2xl border border-black/15 bg-[#F7F5EF]/60 dark:bg-black/20 space-y-2">
+                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    {adm.doc2Label}
                   </div>
                   <input
                     type="file"
                     accept=".pdf,.jpg,.jpeg,.png"
-                    aria-label="Upload Educational Certificates"
+                    aria-label={adm.doc2Label}
                     onChange={(e) => handleFileUpload(e, 'educational_certificate')}
-                    className="text-[11px] w-full"
+                    className="text-xs font-bold w-full"
                   />
                 </div>
 
-                <div className="p-4 rounded-2xl border border-black/10 bg-[#F7F5EF]/50 dark:bg-black/20 space-y-2">
-                  <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">
-                    3. Other Supporting Documents (Optional)
+                <div className="p-4 rounded-2xl border border-black/15 bg-[#F7F5EF]/60 dark:bg-black/20 space-y-2">
+                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    {adm.doc3Label}
                   </div>
                   <input
                     type="file"
                     accept=".pdf,.jpg,.jpeg,.png"
-                    aria-label="Upload Other Documents"
+                    aria-label={adm.doc3Label}
                     onChange={(e) => handleFileUpload(e, 'other_document')}
-                    className="text-[11px] w-full"
+                    className="text-xs font-bold w-full"
                   />
                 </div>
               </div>
             </div>
 
             {/* Section 5: Mandatory Tamil Declaration */}
-            <div className="p-6 rounded-2xl bg-[#123C32]/5 dark:bg-white/5 border-2 border-[#B8A16A]/50 space-y-4">
-              <div className="text-xs sm:text-sm font-bold text-[#123C32] dark:text-[#F7F5EF] leading-relaxed">
+            <div className="p-6 rounded-2xl bg-[#123C32]/5 dark:bg-white/5 border-2 border-[#B8A16A]/60 space-y-4">
+              <div className="text-xs sm:text-sm font-extrabold text-[#123C32] dark:text-[#F7F5EF] leading-relaxed">
                 {TAMIL_MANDATORY_DECLARATION_TEXT}
               </div>
 
               <div className="flex items-center gap-6 pt-1">
-                <label className="inline-flex items-center gap-2 cursor-pointer font-bold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                <label className="inline-flex items-center gap-2 cursor-pointer font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
                   <input
                     type="radio"
                     name="tamilDeclaration"
@@ -704,10 +678,10 @@ export function AdmissionsView({
                     onChange={() => setTamilDeclaration('ஆம்')}
                     className="w-4 h-4 text-[#123C32]"
                   />
-                  <span>ஆம் (Yes, I Agree)</span>
+                  <span>ஆம்</span>
                 </label>
 
-                <label className="inline-flex items-center gap-2 cursor-pointer font-bold text-sm text-red-800 dark:text-red-400">
+                <label className="inline-flex items-center gap-2 cursor-pointer font-extrabold text-sm text-red-800 dark:text-red-400">
                   <input
                     type="radio"
                     name="tamilDeclaration"
@@ -716,7 +690,7 @@ export function AdmissionsView({
                     onChange={() => setTamilDeclaration('இல்லை')}
                     className="w-4 h-4 text-red-700"
                   />
-                  <span>இல்லை (No)</span>
+                  <span>இல்லை</span>
                 </label>
               </div>
             </div>
@@ -725,14 +699,14 @@ export function AdmissionsView({
               <button
                 type="submit"
                 disabled={tamilDeclaration !== 'ஆம்'}
-                className={`px-8 py-4 rounded-full text-xs font-bold shadow-lg transition-all flex items-center gap-2 ${
+                className={`px-8 py-4 rounded-full text-xs sm:text-sm font-extrabold shadow-lg transition-all flex items-center gap-2 ${
                   tamilDeclaration === 'ஆம்'
                     ? 'bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF]'
                     : 'bg-black/20 text-black/45 cursor-not-allowed'
                 }`}
               >
                 <GraduationCap className="w-4 h-4 text-[#B8A16A]" />
-                <span>Submit Admission Application / விண்ணப்பத்தை சமர்ப்பிக்க</span>
+                <span>{adm.submitBtn}</span>
               </button>
             </div>
           </div>
@@ -748,6 +722,7 @@ interface FeeAndSanthaViewProps {
   settings: CollegeSettings;
   students: StudentRecord[];
   transactions: PaymentTransaction[];
+  onLookupStudentByIdentifier?: (query: string) => Promise<StudentRecord | null>;
   onRecordStudentFeePayment: (params: {
     studentId: string;
     amountLkr: number;
@@ -768,13 +743,15 @@ export function FeeAndSanthaView({
   settings,
   students,
   transactions,
+  onLookupStudentByIdentifier,
   onRecordStudentFeePayment,
   onRecordSanthaContribution,
   triggerToast
 }: FeeAndSanthaViewProps) {
+  const fp = t.feePortal || {};
   const [mode, setMode] = useState<'student_fee' | 'santha'>('student_fee');
 
-  // Student Fee Lookup State (Rate-limited)
+  // Student Fee Lookup State (Rate-limited — NEVER lists students publicly)
   const [lookupInput, setLookupInput] = useState('');
   const [lookupAttempts, setLookupAttempts] = useState(0);
   const [matchedStudent, setMatchedStudent] = useState<StudentRecord | null>(null);
@@ -790,18 +767,29 @@ export function FeeAndSanthaView({
   const [santhaAmount, setSanthaAmount] = useState('');
   const [santhaMethod, setSanthaMethod] = useState<PaymentTransaction['method']>('Bank Transfer Verified');
 
-  const handleStudentLookup = (e: React.FormEvent) => {
+  const handleStudentLookup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (lookupAttempts >= 15) {
-      setLookupMessage('Rate limit reached. Please wait a minute before performing additional lookups.');
+      setLookupMessage('Too many lookup attempts. Please wait a moment and try again.');
       return;
     }
     setLookupAttempts((prev) => prev + 1);
 
     const q = normalizeIdentifier(lookupInput);
     if (!q) {
-      setLookupMessage('Please enter a valid Student ID, NIC, or Postal ID.');
+      setLookupMessage(fp.notFoundMsg);
       return;
+    }
+
+    if (onLookupStudentByIdentifier) {
+      const remoteFound = await onLookupStudentByIdentifier(q);
+      if (remoteFound) {
+        setMatchedStudent(remoteFound);
+        setLookupMessage('');
+        setCustomFeeAmount(String(remoteFound.monthlyFeeLkr));
+        setActiveInvoice(null);
+        return;
+      }
     }
 
     const found = students.find(
@@ -817,9 +805,7 @@ export function FeeAndSanthaView({
       setActiveInvoice(null);
     } else {
       setMatchedStudent(null);
-      setLookupMessage(
-        'No active student record matched that ID/NIC. Once an applicant is selected in the Admission workflow or added by the Admin, their record is immediately searchable here.'
-      );
+      setLookupMessage(fp.notFoundMsg);
     }
   };
 
@@ -831,33 +817,33 @@ export function FeeAndSanthaView({
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
       <div className="text-center max-w-3xl mx-auto">
-        <span className="text-xs font-mono text-[#B8A16A] font-bold uppercase">
-          Bursar & Treasury Office • {settings.registrationNumber}
+        <span className="text-xs font-mono text-[#B8A16A] font-extrabold uppercase">
+          {fp.officeBadge} • {settings.registrationNumber}
         </span>
-        <h1 className="text-3xl sm:text-4xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-2">
-          {t.feePortal.title}
+        <h1 className="text-3xl sm:text-4xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-2">
+          {fp.title}
         </h1>
-        <p className="text-xs sm:text-sm text-black/70 dark:text-white/70 mt-2">
-          {t.feePortal.subtitle}
+        <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-2">
+          {fp.subtitle}
         </p>
       </div>
 
       {/* Mode Switcher: Student Fee vs Old Student Contribution (சந்தா) */}
       <div className="flex justify-center">
-        <div className="inline-flex p-1.5 rounded-2xl bg-white dark:bg-[#152E26] border border-[#123C32]/15 shadow-sm gap-1">
+        <div className="inline-flex p-1.5 rounded-2xl bg-white dark:bg-[#152E26] border-2 border-[#123C32]/15 shadow-sm gap-1">
           <button
             type="button"
             onClick={() => {
               setMode('student_fee');
               setActiveInvoice(null);
             }}
-            className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 ${
               mode === 'student_fee'
                 ? 'bg-[#123C32] text-[#F7F5EF] shadow'
                 : 'text-[#123C32] dark:text-[#F7F5EF] hover:bg-black/5'
             }`}
           >
-            {t.feePortal.studentTab}
+            {fp.studentTab}
           </button>
           <button
             type="button"
@@ -865,13 +851,13 @@ export function FeeAndSanthaView({
               setMode('santha');
               setActiveInvoice(null);
             }}
-            className={`px-5 py-2.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 ${
               mode === 'santha'
                 ? 'bg-[#123C32] text-[#F7F5EF] shadow'
                 : 'text-[#123C32] dark:text-[#F7F5EF] hover:bg-black/5'
             }`}
           >
-            {t.feePortal.santhaTab}
+            {fp.santhaTab}
           </button>
         </div>
       </div>
@@ -879,12 +865,12 @@ export function FeeAndSanthaView({
       {/* Generated Invoice Display (Prominently shown at top when issued) */}
       {activeInvoice && (
         <div className="space-y-4">
-          <div className="p-5 rounded-2xl bg-emerald-900 text-[#F7F5EF] text-center shadow-lg border border-[#B8A16A]">
-            <div className="text-lg sm:text-xl font-serif font-bold text-[#B8A16A]">
+          <div className="p-5 rounded-2xl bg-emerald-900 text-[#F7F5EF] text-center shadow-lg border-2 border-[#B8A16A]">
+            <div className="text-lg sm:text-xl font-serif font-extrabold text-[#B8A16A]">
               {SANTHA_BLESSING_MESSAGE}
             </div>
-            <div className="text-xs text-white/80 mt-1">
-              Official Invoice #{activeInvoice.invoiceNumber} generated below. You may print or save as A4 or small receipt size.
+            <div className="text-xs sm:text-sm font-bold text-white/95 mt-1">
+              #{activeInvoice.invoiceNumber}
             </div>
           </div>
           <InvoiceCard
@@ -898,59 +884,36 @@ export function FeeAndSanthaView({
 
       {mode === 'student_fee' ? (
         <div className="space-y-8">
-          {/* Rate-Limited Student Lookup Box */}
-          <div className="bg-white dark:bg-[#152E26] p-6 sm:p-8 rounded-3xl shadow-xl border border-[#123C32]/15 space-y-4">
+          {/* Rate-Limited Student Lookup Box (No public list of student IDs!) */}
+          <div className="bg-white dark:bg-[#152E26] p-6 sm:p-8 rounded-3xl shadow-xl border-2 border-[#123C32]/15 space-y-4">
             <form onSubmit={handleStudentLookup} className="space-y-3">
-              <label className="block text-xs font-bold text-[#123C32] dark:text-[#F7F5EF] uppercase tracking-wider">
-                {t.feePortal.lookupLabel} *
+              <label className="block text-xs sm:text-sm font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                {fp.lookupLabel} *
               </label>
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="relative flex-1">
-                  <Search className="w-5 h-5 text-black/40 absolute left-4 top-1/2 -translate-y-1/2" />
+                  <Search className="w-5 h-5 text-[#123C32] absolute left-4 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={lookupInput}
                     onChange={(e) => setLookupInput(e.target.value)}
-                    placeholder={t.feePortal.lookupPlaceholder}
-                    aria-label="Student ID or NIC lookup"
-                    className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-black/20 text-sm font-mono bg-[#F7F5EF]/40 dark:bg-black/20"
+                    placeholder={fp.lookupPlaceholder}
+                    aria-label={fp.lookupLabel}
+                    className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-black/25 text-sm font-mono font-bold bg-[#F7F5EF]/60 dark:bg-black/20"
                   />
                 </div>
                 <button
                   type="submit"
-                  className="px-7 py-3.5 rounded-2xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] text-xs font-bold flex items-center justify-center gap-2 shrink-0"
+                  className="px-7 py-3.5 rounded-2xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shrink-0"
                 >
                   <UserCheck className="w-4 h-4 text-[#B8A16A]" />
-                  <span>{t.feePortal.lookupBtn}</span>
+                  <span>{fp.lookupBtn}</span>
                 </button>
               </div>
             </form>
 
-            {students.length > 0 && (
-              <div className="pt-2 flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-black/60 dark:text-white/60 font-semibold">
-                  Enrolled Student IDs:
-                </span>
-                {students.map((st) => (
-                  <button
-                    key={st.studentId}
-                    type="button"
-                    onClick={() => {
-                      setLookupInput(st.studentId);
-                      setMatchedStudent(st);
-                      setCustomFeeAmount(String(st.monthlyFeeLkr));
-                      setLookupMessage('');
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-[#F7F5EF] dark:bg-white/10 border border-black/10 font-mono text-[#123C32] dark:text-[#B8A16A]"
-                  >
-                    {st.studentId} ({st.fullName})
-                  </button>
-                ))}
-              </div>
-            )}
-
             {lookupMessage && (
-              <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 text-amber-900 dark:text-amber-200 text-xs">
+              <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-200 text-amber-950 dark:text-amber-200 text-xs sm:text-sm font-bold">
                 {lookupMessage}
               </div>
             )}
@@ -958,42 +921,42 @@ export function FeeAndSanthaView({
 
           {/* Minimal Student Fee Summary & Advance Payment Form */}
           {matchedStudent && (
-            <div className="bg-white dark:bg-[#152E26] rounded-3xl shadow-xl border border-[#123C32]/15 overflow-hidden">
+            <div className="bg-white dark:bg-[#152E26] rounded-3xl shadow-xl border-2 border-[#123C32]/15 overflow-hidden">
               <div className="bg-[#123C32] text-[#F7F5EF] p-6 sm:p-8 flex flex-wrap justify-between items-center gap-4">
                 <div>
-                  <div className="text-[11px] font-mono text-[#B8A16A]">
-                    Student ID: {matchedStudent.studentId}
+                  <div className="text-xs font-mono font-bold text-[#B8A16A]">
+                    {fp.studentIdLabel}: {matchedStudent.studentId}
                   </div>
-                  <h2 className="text-2xl font-bold font-serif mt-0.5">{matchedStudent.fullName}</h2>
-                  <p className="text-xs text-white/75 mt-0.5">
-                    Programme: {matchedStudent.programme === 'Hifl' ? 'Hifl (Hifz)' : 'Kitab (Shareeah)'} • Status: {matchedStudent.status}
+                  <h2 className="text-2xl font-extrabold font-serif mt-0.5">{matchedStudent.fullName}</h2>
+                  <p className="text-xs sm:text-sm font-bold text-white/90 mt-0.5">
+                    {fp.programmeLabel}: {matchedStudent.programme === 'Hifl' ? 'Hifl (Hifz)' : 'Kitab (Shareeah)'} • {fp.statusLabel}: {matchedStudent.status}
                   </p>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs text-white/70">Monthly Programme Fee (Due 30th)</div>
-                  <div className="text-lg font-mono font-bold text-[#B8A16A]">
+                  <div className="text-xs font-bold text-white/80">{fp.monthlyFeeLabel}</div>
+                  <div className="text-lg font-mono font-extrabold text-[#B8A16A]">
                     LKR {matchedStudent.monthlyFeeLkr.toLocaleString()}
                   </div>
                 </div>
               </div>
 
-              <div className="p-6 sm:p-8 space-y-6 text-xs">
+              <div className="p-6 sm:p-8 space-y-6 text-xs sm:text-sm">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 border border-black/5">
-                    <div className="text-black/55 dark:text-white/55">Current Outstanding Balance</div>
-                    <div className="text-xl font-mono font-bold text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                  <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 border border-black/10">
+                    <div className="font-bold text-[#171917]/80 dark:text-white/80">{fp.outstandingLabel}</div>
+                    <div className="text-xl font-mono font-extrabold text-[#123C32] dark:text-[#F7F5EF] mt-1">
                       LKR {matchedStudent.outstandingBalanceLkr.toLocaleString()}
                     </div>
                   </div>
-                  <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 border border-black/5">
-                    <div className="text-black/55 dark:text-white/55">Advance Credit Balance</div>
-                    <div className="text-xl font-mono font-bold text-emerald-800 dark:text-emerald-400 mt-1">
+                  <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 border border-black/10">
+                    <div className="font-bold text-[#171917]/80 dark:text-white/80">{fp.advanceLabel}</div>
+                    <div className="text-xl font-mono font-extrabold text-emerald-800 dark:text-emerald-400 mt-1">
                       LKR {matchedStudent.advanceCreditLkr.toLocaleString()}
                     </div>
                   </div>
-                  <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 border border-black/5">
-                    <div className="text-black/55 dark:text-white/55">Paid Through Month</div>
-                    <div className="text-xl font-mono font-bold text-[#123C32] dark:text-[#B8A16A] mt-1">
+                  <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 border border-black/10">
+                    <div className="font-bold text-[#171917]/80 dark:text-white/80">{fp.paidThroughLabel}</div>
+                    <div className="text-xl font-mono font-extrabold text-[#123C32] dark:text-[#B8A16A] mt-1">
                       {matchedStudent.paidThroughMonth}
                     </div>
                   </div>
@@ -1005,7 +968,6 @@ export function FeeAndSanthaView({
                     e.preventDefault();
                     const amt = Number(customFeeAmount);
                     if (!amt || amt <= 0) {
-                      triggerToast('Please enter a valid payment amount.');
                       return;
                     }
                     const inv = onRecordStudentFeePayment({
@@ -1017,10 +979,10 @@ export function FeeAndSanthaView({
                       setActiveInvoice(inv);
                     }
                   }}
-                  className="p-5 rounded-2xl bg-[#F7F5EF]/60 dark:bg-black/20 border border-black/10 space-y-4"
+                  className="p-5 rounded-2xl bg-[#F7F5EF]/70 dark:bg-black/20 border border-black/15 space-y-4"
                 >
-                  <h3 className="font-serif font-bold text-base text-[#123C32] dark:text-[#F7F5EF]">
-                    Settle Monthly Fee or Make Advance Multi-Month Payment (Before the 30th Due Date)
+                  <h3 className="font-serif font-extrabold text-base sm:text-lg text-[#123C32] dark:text-[#F7F5EF]">
+                    {fp.settleHeading}
                   </h3>
 
                   <div className="flex flex-wrap gap-2">
@@ -1032,13 +994,13 @@ export function FeeAndSanthaView({
                           setMonthsToPay(m);
                           setCustomFeeAmount(String(matchedStudent.monthlyFeeLkr * m));
                         }}
-                        className={`px-3.5 py-2 rounded-xl font-semibold transition-colors ${
+                        className={`px-3.5 py-2.5 rounded-xl font-extrabold transition-colors ${
                           monthsToPay === m
                             ? 'bg-[#123C32] text-[#F7F5EF]'
-                            : 'bg-white dark:bg-[#152E26] border border-black/15 text-[#123C32] dark:text-white'
+                            : 'bg-white dark:bg-[#152E26] border border-black/20 text-[#123C32] dark:text-white'
                         }`}
                       >
-                        {m === 1 ? '1 Month' : `${m} Months Advance`} (LKR{' '}
+                        {m === 1 ? fp.oneMonthBtn : `${m} ${fp.monthsAdvanceBtn}`} (LKR{' '}
                         {(matchedStudent.monthlyFeeLkr * m).toLocaleString()})
                       </button>
                     ))}
@@ -1046,58 +1008,51 @@ export function FeeAndSanthaView({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block font-semibold mb-1">Amount to Pay (LKR) *</label>
+                      <label className="block font-extrabold mb-1">{fp.amountLabel}</label>
                       <input
                         type="number"
                         min={500}
                         value={customFeeAmount}
                         onChange={(e) => setCustomFeeAmount(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-white dark:bg-black/30 font-mono font-bold"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white dark:bg-black/30 font-mono font-extrabold"
                       />
                     </div>
                     <div>
-                      <label className="block font-semibold mb-1">Bank Transfer / Receipt Reference</label>
+                      <label className="block font-extrabold mb-1">{fp.refLabel}</label>
                       <input
                         type="text"
                         value={transferReference}
                         onChange={(e) => setTransferReference(e.target.value)}
-                        placeholder="Slip No. or Cash Receipt Ref"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-white dark:bg-black/30 font-mono"
+                        placeholder={fp.refPlaceholder}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white dark:bg-black/30 font-mono font-bold"
                       />
                     </div>
                   </div>
 
-                  <div className="p-3.5 rounded-xl bg-white dark:bg-black/20 border border-black/10 text-[11px] text-black/70 dark:text-white/70">
-                    <strong>Payment Gateway Status:</strong> Official Bank Transfer / Bursar Receipt recording is active now.{' '}
-                    {settings.integrations.stripeConfigured
-                      ? 'Stripe Webhook Verification is active.'
-                      : 'Online Stripe Card Gateway is built and ready in backend architecture (currently awaiting STRIPE_SECRET_KEY in .env; no fake card confirmation is used).'}
-                  </div>
-
                   <button
                     type="submit"
-                    className="w-full py-3.5 rounded-full bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-bold text-xs shadow-md"
+                    className="w-full py-4 rounded-full bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold text-xs sm:text-sm shadow-md"
                   >
-                    Record Verified Fee Settlement & Generate Official Invoice
+                    {fp.paySubmitBtn}
                   </button>
                 </form>
 
                 {/* Payment History */}
                 {studentHistory.length > 0 && (
                   <div className="space-y-2">
-                    <h4 className="font-bold text-[#123C32] dark:text-[#F7F5EF]">
-                      Verified Payment History
+                    <h4 className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                      {fp.historyTitle}
                     </h4>
-                    <div className="divide-y divide-black/5 border border-black/10 rounded-2xl overflow-hidden">
+                    <div className="divide-y divide-black/10 border border-black/15 rounded-2xl overflow-hidden">
                       {studentHistory.map((tx) => (
-                        <div key={tx.txnId} className="p-3 bg-white dark:bg-black/10 flex justify-between items-center">
+                        <div key={tx.txnId} className="p-3.5 bg-white dark:bg-black/10 flex justify-between items-center font-bold">
                           <div>
-                            <span className="font-mono font-bold text-[#123C32] dark:text-[#B8A16A]">
+                            <span className="font-mono font-extrabold text-[#123C32] dark:text-[#B8A16A]">
                               {tx.txnId}
                             </span>{' '}
                             · {tx.description}
                           </div>
-                          <div className="font-mono font-bold text-emerald-800">
+                          <div className="font-mono font-extrabold text-emerald-800">
                             LKR {tx.amountLkr.toLocaleString()} ({tx.createdAt.slice(0, 10)})
                           </div>
                         </div>
@@ -1111,15 +1066,15 @@ export function FeeAndSanthaView({
         </div>
       ) : (
         /* Old Student Contribution (சந்தா / Santha) Option */
-        <div className="bg-white dark:bg-[#152E26] p-6 sm:p-10 rounded-3xl shadow-xl border border-[#123C32]/15 space-y-6">
-          <div className="flex items-center gap-3 border-b border-black/10 pb-4">
-            <Heart className="w-7 h-7 text-[#B8A16A]" />
+        <div className="bg-white dark:bg-[#152E26] p-6 sm:p-10 rounded-3xl shadow-xl border-2 border-[#123C32]/15 space-y-6">
+          <div className="flex items-center gap-3 border-b border-black/15 pb-4">
+            <Heart className="w-7 h-7 text-[#B8A16A] shrink-0" />
             <div>
-              <h2 className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                Old Student Contribution (பழைய மாணவர் சந்தா / مساهمة الخريجين)
+              <h2 className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                {fp.santhaHeading}
               </h2>
-              <p className="text-xs text-black/65 dark:text-white/65">
-                Enter your full name, NIC number, and any contribution amount (no fixed amount). An official college invoice is issued immediately.
+              <p className="text-xs sm:text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-0.5">
+                {fp.santhaSubheading}
               </p>
             </div>
           </div>
@@ -1140,11 +1095,11 @@ export function FeeAndSanthaView({
                 setSanthaAmount('');
               }
             }}
-            className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs"
+            className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm"
           >
             <div>
-              <label className="block font-semibold mb-1" htmlFor="santha-name">
-                Full Name / முழுப் பெயர் / الاسم الكامل *
+              <label className="block font-extrabold mb-1" htmlFor="santha-name">
+                {fp.santhaNameLabel}
               </label>
               <input
                 id="santha-name"
@@ -1152,14 +1107,14 @@ export function FeeAndSanthaView({
                 required
                 value={santhaName}
                 onChange={(e) => setSanthaName(e.target.value)}
-                placeholder="Enter Old Student / Contributor Full Name"
-                className="w-full px-4 py-3 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20"
+                placeholder={fp.santhaNamePlaceholder}
+                className="w-full px-4 py-3 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-bold"
               />
             </div>
 
             <div>
-              <label className="block font-semibold mb-1" htmlFor="santha-nic">
-                NIC Number / தேசிய அடையாள அட்டை இலக்கம் *
+              <label className="block font-extrabold mb-1" htmlFor="santha-nic">
+                {fp.santhaNicLabel}
               </label>
               <input
                 id="santha-nic"
@@ -1167,14 +1122,14 @@ export function FeeAndSanthaView({
                 required
                 value={santhaNic}
                 onChange={(e) => setSanthaNic(e.target.value)}
-                placeholder="e.g. 199519203847 or 951234567V"
-                className="w-full px-4 py-3 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20 font-mono"
+                placeholder={fp.santhaNicPlaceholder}
+                className="w-full px-4 py-3 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-bold"
               />
             </div>
 
             <div>
-              <label className="block font-semibold mb-1" htmlFor="santha-amount">
-                Contribution Amount (LKR — Any Amount / எந்தத் தொகையும்) *
+              <label className="block font-extrabold mb-1" htmlFor="santha-amount">
+                {fp.santhaAmountLabel}
               </label>
               <input
                 id="santha-amount"
@@ -1183,33 +1138,33 @@ export function FeeAndSanthaView({
                 required
                 value={santhaAmount}
                 onChange={(e) => setSanthaAmount(e.target.value)}
-                placeholder="Enter any amount in LKR"
-                className="w-full px-4 py-3 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20 font-mono font-bold"
+                placeholder={fp.santhaAmountPlaceholder}
+                className="w-full px-4 py-3 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-extrabold"
               />
             </div>
 
             <div>
-              <label className="block font-semibold mb-1" htmlFor="santha-method">
-                Payment Method / செலுத்தும் முறை
+              <label className="block font-extrabold mb-1" htmlFor="santha-method">
+                {fp.santhaMethodLabel}
               </label>
               <select
                 id="santha-method"
                 value={santhaMethod}
                 onChange={(e) => setSanthaMethod(e.target.value as any)}
-                className="w-full px-4 py-3 rounded-xl border border-black/20 bg-white dark:bg-[#152E26]"
+                className="w-full px-4 py-3 rounded-xl border border-black/25 bg-white dark:bg-[#152E26] font-bold"
               >
-                <option value="Bank Transfer Verified">Direct Bank Transfer / Slip</option>
-                <option value="Manual Cash Receipt">Cash / Office Treasury Receipt</option>
+                <option value="Bank Transfer Verified">{fp.methodBank}</option>
+                <option value="Manual Cash Receipt">{fp.methodCash}</option>
               </select>
             </div>
 
             <div className="sm:col-span-2 pt-2">
               <button
                 type="submit"
-                className="w-full py-4 rounded-full bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-bold text-xs shadow-lg flex items-center justify-center gap-2"
+                className="w-full py-4 rounded-full bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold text-xs sm:text-sm shadow-lg flex items-center justify-center gap-2"
               >
                 <FileCheck className="w-4 h-4 text-[#B8A16A]" />
-                <span>Submit Old Student Contribution (சந்தா) & Generate Invoice</span>
+                <span>{fp.santhaSubmitBtn}</span>
               </button>
             </div>
           </form>

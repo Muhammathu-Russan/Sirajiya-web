@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import {
-  BookOpen,
   GraduationCap,
-  Calendar,
   Compass,
   ShieldCheck,
   Phone,
@@ -18,8 +16,6 @@ import {
   Send,
   Flag,
   CheckCircle2,
-  Heart,
-  FileText,
   X
 } from 'lucide-react';
 import type { LanguageCode, ProgrammeCode } from '../logic/collegeRules';
@@ -88,6 +84,13 @@ export function PublicViews({
   const approvedMasoora = masooraItems.filter((item) => item.status === 'approved');
   const publishedNews = news.filter((n) => n.published);
 
+  const hs = t.homeSection || {};
+  const ap = t.aboutPage || {};
+  const lp = t.libraryPage || {};
+  const mp = t.masooraPage || {};
+  const np = t.newsPage || {};
+  const cp = t.contactPage || {};
+
   const filteredBooks = books.filter((b) => {
     const matchesCat = libraryCategory === 'All' || b.category === libraryCategory;
     const q = librarySearch.toLowerCase().trim();
@@ -99,10 +102,9 @@ export function PublicViews({
 
   const handleDownloadBook = (book: LibraryBook) => {
     if (!book.downloadAllowed) {
-      triggerToast('This reference volume is currently restricted to on-campus reading.');
       return;
     }
-    const content = `SIRAJIYYA ARABIC COLLEGE — DIGITAL LIBRARY\nReg: ${settings.registrationNumber}\nAddress: ${settings.address.en}\n\nTitle: ${book.title.en} (${book.title.ar})\nAuthor: ${book.author.en}\nCategory: ${book.category}\nLanguage: ${book.languageLabel}\n\nSummary:\n${book.description.en}\n`;
+    const content = `${settings.collegeName[currentLang] || settings.collegeName.en} — ${t.nav.library}\nReg: ${settings.registrationNumber}\nAddress: ${settings.address[currentLang] || settings.address.en}\n\nTitle: ${book.title[currentLang] || book.title.en} (${book.title.ar})\nAuthor: ${book.author[currentLang] || book.author.en}\nCategory: ${book.category}\nLanguage: ${book.languageLabel}\n\n${book.description[currentLang] || book.description.en}\n`;
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -110,26 +112,35 @@ export function PublicViews({
     a.download = `${book.id}-${book.title.en.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.txt`;
     a.click();
     URL.revokeObjectURL(url);
-    triggerToast(`Downloaded "${book.title[currentLang] || book.title.en}"`);
+    triggerToast(book.title[currentLang] || book.title.en);
   };
+
+  const getMasooraTitle = (item: MasooraItem) =>
+    item.titleTranslations?.[currentLang] || item.title;
+
+  const getMasooraBody = (item: MasooraItem) =>
+    item.bodyTranslations?.[currentLang] || item.body;
+
+  const getMasooraAnswer = (item: MasooraItem) =>
+    item.answerTranslations?.[currentLang] || item.answer;
 
   if (activeTab === 'home') {
     return (
       <div className="space-y-16 pb-20">
         {/* Intake Open Announcement Banner */}
         {settings.intakeOpen && (
-          <div className="bg-[#1B4D3E] text-[#F7F5EF] border-b border-[#B8A16A]/30 px-4 py-2.5 text-center text-xs">
+          <div className="bg-[#1B4D3E] text-[#F7F5EF] border-b border-[#B8A16A]/30 px-4 py-3 text-center text-xs sm:text-sm font-bold">
             <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-3">
-              <span className="font-semibold text-[#B8A16A]">
+              <span className="font-bold text-[#B8A16A]">
                 {settings.intakeBannerText[currentLang] || settings.intakeBannerText.en}
               </span>
-              <span className="text-white/70 font-mono text-[11px]">
+              <span className="text-white/90 font-mono text-xs font-bold">
                 ({settings.intakeOpenDate} – {settings.intakeCloseDate})
               </span>
               <button
                 type="button"
                 onClick={() => setActiveTab('admissions')}
-                className="px-3 py-1 rounded-full bg-[#B8A16A] text-[#123C32] font-bold text-[11px] hover:bg-[#d1b97e] transition-colors whitespace-nowrap shrink-0"
+                className="px-4 py-1.5 rounded-full bg-[#B8A16A] text-[#123C32] font-extrabold text-xs hover:bg-[#d1b97e] transition-colors whitespace-nowrap shrink-0 shadow-sm"
               >
                 {t.hero.applyBtn}
               </button>
@@ -140,27 +151,27 @@ export function PublicViews({
         {/* HERO SECTION */}
         <section className="relative overflow-hidden pt-10 sm:pt-16 pb-12 bg-gradient-to-b from-[#123C32]/5 via-[#F7F5EF] to-[#F7F5EF] dark:from-[#0C1F1A] dark:via-[#0F241D] dark:to-[#0F241D]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
-            <div className="inline-flex items-center gap-2 text-[#123C32] dark:text-[#B8A16A] text-xs font-semibold tracking-wide mb-4">
-              <Sparkles className="w-3.5 h-3.5 text-[#B8A16A]" />
+            <div className="inline-flex items-center gap-2 text-[#123C32] dark:text-[#B8A16A] text-xs sm:text-sm font-extrabold tracking-wide mb-4">
+              <Sparkles className="w-4 h-4 text-[#B8A16A]" />
               <span>{t.hero.badge}</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono">{settings.registrationNumber}</span>
+              <span className="font-mono font-bold">{settings.registrationNumber}</span>
             </div>
 
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] max-w-4xl mx-auto tracking-tight leading-[1.15] balance">
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] max-w-4xl mx-auto tracking-tight leading-[1.18] balance">
               {t.hero.title}
             </h1>
 
-            <p className="mt-5 text-base sm:text-lg text-[#171917]/75 dark:text-[#F7F5EF]/80 max-w-2xl mx-auto font-sans leading-relaxed">
+            <p className="mt-5 text-base sm:text-lg text-[#171917] dark:text-[#F7F5EF]/90 max-w-3xl mx-auto font-bold leading-relaxed">
               {t.hero.description}
             </p>
 
             {/* Primary & Secondary Actions */}
-            <div className="mt-8 flex flex-wrap justify-center items-center gap-3">
+            <div className="mt-8 flex flex-wrap justify-center items-center gap-3.5">
               <button
                 type="button"
                 onClick={() => setActiveTab('admissions')}
-                className="px-7 py-3.5 rounded-full text-xs font-bold tracking-wide bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-lg transition-all flex items-center gap-2.5 border border-[#B8A16A]/40 whitespace-nowrap shrink-0"
+                className="px-7 py-4 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-lg transition-all flex items-center gap-2.5 border border-[#B8A16A]/40 whitespace-nowrap shrink-0"
               >
                 <GraduationCap className="w-4 h-4 text-[#B8A16A]" />
                 <span>{t.hero.applyBtn}</span>
@@ -169,7 +180,7 @@ export function PublicViews({
               <button
                 type="button"
                 onClick={() => setActiveTab('fees')}
-                className="px-7 py-3.5 rounded-full text-xs font-bold tracking-wide bg-white dark:bg-[#16332A] hover:bg-white/90 text-[#123C32] dark:text-[#F7F5EF] shadow-sm transition-all border border-[#123C32]/20 flex items-center gap-2 whitespace-nowrap shrink-0"
+                className="px-7 py-4 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-white dark:bg-[#16332A] hover:bg-white/90 text-[#123C32] dark:text-[#F7F5EF] shadow-sm transition-all border-2 border-[#123C32]/25 flex items-center gap-2 whitespace-nowrap shrink-0"
               >
                 <CreditCard className="w-4 h-4 text-[#B8A16A]" />
                 <span>{t.hero.payFeeBtn}</span>
@@ -183,27 +194,33 @@ export function PublicViews({
             {settings.optionalStatsEnabled && (
               <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto text-left rtl:text-right">
                 {settings.optionalStats.foundedYear && (
-                  <div className="p-4 bg-white dark:bg-[#152E26] rounded-2xl border border-black/5">
-                    <div className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
+                  <div className="p-4 bg-white dark:bg-[#152E26] rounded-2xl border border-black/10">
+                    <div className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
                       {settings.optionalStats.foundedYear}
                     </div>
-                    <div className="text-xs text-black/60 dark:text-white/60 mt-0.5">Established</div>
+                    <div className="text-xs font-bold text-[#171917] dark:text-white/80 mt-0.5">
+                      {hs.establishedLabel || 'Established'}
+                    </div>
                   </div>
                 )}
                 {settings.optionalStats.studentCount && (
-                  <div className="p-4 bg-white dark:bg-[#152E26] rounded-2xl border border-black/5">
-                    <div className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
+                  <div className="p-4 bg-white dark:bg-[#152E26] rounded-2xl border border-black/10">
+                    <div className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
                       {settings.optionalStats.studentCount}
                     </div>
-                    <div className="text-xs text-black/60 dark:text-white/60 mt-0.5">Enrolled Students</div>
+                    <div className="text-xs font-bold text-[#171917] dark:text-white/80 mt-0.5">
+                      {hs.studentsLabel || 'Enrolled Students'}
+                    </div>
                   </div>
                 )}
                 {settings.optionalStats.staffCount && (
-                  <div className="p-4 bg-white dark:bg-[#152E26] rounded-2xl border border-black/5">
-                    <div className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
+                  <div className="p-4 bg-white dark:bg-[#152E26] rounded-2xl border border-black/10">
+                    <div className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#B8A16A] font-mono">
                       {settings.optionalStats.staffCount}
                     </div>
-                    <div className="text-xs text-black/60 dark:text-white/60 mt-0.5">Academic Faculty</div>
+                    <div className="text-xs font-bold text-[#171917] dark:text-white/80 mt-0.5">
+                      {hs.facultyLabel || 'Academic Faculty'}
+                    </div>
                   </div>
                 )}
               </div>
@@ -213,24 +230,24 @@ export function PublicViews({
 
         <IslamicSectionDivider />
 
-        {/* TWO CORE ACADEMIC PROGRAMMES: HIFL & KITAB */}
+        {/* TWO CORE ACADEMIC PROGRAMMES: HIFL & KITAB (NO MONTHLY FEE SHOWN) */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-8">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                {t.nav.programmes} — Hifl (Hifz) & Kitab (Shareeah)
+              <h2 className="text-2xl sm:text-3xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                {t.nav.programmes}
               </h2>
-              <p className="text-xs sm:text-sm text-[#171917]/70 dark:text-white/70 mt-1">
-                Sirajiyya Arabic College offers two dedicated residential programmes of sacred learning.
+              <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-1">
+                {hs.programmesSubtitle || 'Sirajiyya Arabic College offers two dedicated residential programmes of sacred learning.'}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActiveTab('programmes')}
-              className="mt-3 sm:mt-0 text-xs font-bold text-[#123C32] dark:text-[#B8A16A] hover:underline flex items-center gap-1"
+              className="mt-3 sm:mt-0 text-xs sm:text-sm font-extrabold text-[#123C32] dark:text-[#B8A16A] hover:underline flex items-center gap-1"
             >
               <span>{t.hero.exploreBtn}</span>
-              <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
+              <ChevronRight className="w-4 h-4 rtl:rotate-180" />
             </button>
           </div>
 
@@ -238,39 +255,37 @@ export function PublicViews({
             {programmes.map((prog) => (
               <div
                 key={prog.id}
-                className="p-7 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 dark:border-[#B8A16A]/20 shadow-sm flex flex-col justify-between"
+                className="p-7 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 dark:border-[#B8A16A]/25 shadow-sm flex flex-col justify-between"
               >
                 <div>
-                  <div className="flex items-center justify-between text-xs text-black/50 dark:text-white/60 font-mono mb-2">
+                  <div className="flex items-center justify-between text-xs text-[#123C32] dark:text-[#B8A16A] font-mono font-bold mb-2">
                     <span>{prog.code}</span>
-                    <span className="font-semibold text-[#123C32] dark:text-[#B8A16A]">
-                      Monthly Fee: LKR {(settings.programmeFees[prog.id] || prog.monthlyFeeLkr).toLocaleString()}
-                    </span>
+                    <span>{hs.campusBadge || 'Thampalakamam Campus'}</span>
                   </div>
-                  <h3 className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  <h3 className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                     {prog.name[currentLang] || prog.name.en}
                   </h3>
-                  <p className="text-xs sm:text-sm text-[#171917]/80 dark:text-white/80 mt-2 leading-relaxed">
+                  <p className="text-sm font-bold text-[#171917] dark:text-white/90 mt-2 leading-relaxed">
                     {prog.subtitle[currentLang] || prog.subtitle.en}
                   </p>
-                  <ul className="mt-4 space-y-1.5 text-xs text-[#171917]/75 dark:text-white/75">
+                  <ul className="mt-4 space-y-2 text-xs sm:text-sm font-bold text-[#171917] dark:text-white/85">
                     {(prog.curriculumHighlights[currentLang] || prog.curriculumHighlights.en).map((hl, i) => (
                       <li key={i} className="flex items-start gap-2">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[#B8A16A] shrink-0 mt-0.5" />
+                        <CheckCircle2 className="w-4 h-4 text-[#B8A16A] shrink-0 mt-0.5" />
                         <span>{hl}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="mt-6 pt-4 border-t border-black/5 dark:border-white/10 flex items-center justify-between">
-                  <span className="text-[11px] text-black/55 dark:text-white/55">
-                    Thampalakamam Campus • Residential
+                <div className="mt-6 pt-4 border-t border-black/10 dark:border-white/10 flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#123C32] dark:text-[#B8A16A]">
+                    {settings.collegeName[currentLang] || settings.collegeName.en}
                   </span>
                   <button
                     type="button"
                     onClick={() => onSelectProgrammeForAdmission(prog.id)}
-                    className="px-4 py-2 rounded-full text-xs font-semibold bg-[#123C32] text-[#F7F5EF] hover:bg-[#1B4D3E] transition-colors whitespace-nowrap shrink-0"
+                    className="px-5 py-2.5 rounded-full text-xs font-extrabold bg-[#123C32] text-[#F7F5EF] hover:bg-[#1B4D3E] transition-colors whitespace-nowrap shrink-0"
                   >
                     {t.hero.applyBtn}
                   </button>
@@ -283,29 +298,29 @@ export function PublicViews({
         {/* NEWS, DIGITAL LIBRARY & MASOORA PREVIEW GRID */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* News & Announcements Column */}
-          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/10 space-y-4">
+          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 {t.nav.newsEvents}
               </h3>
               <button
                 type="button"
                 onClick={() => setActiveTab('newsEvents')}
-                className="text-xs font-semibold text-[#123C32] dark:text-[#B8A16A] hover:underline"
+                className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A] hover:underline"
               >
-                View All
+                {hs.viewAllNews || 'View All'}
               </button>
             </div>
             <div className="space-y-3">
               {publishedNews.slice(0, 2).map((item) => (
-                <div key={item.id} className="p-3.5 rounded-2xl bg-[#F7F5EF]/70 dark:bg-black/20 border border-black/5">
-                  <div className="text-[11px] text-black/50 dark:text-white/50 font-mono">
-                    {item.category} · {item.publishedAt}
+                <div key={item.id} className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10">
+                  <div className="text-[11px] text-[#123C32] dark:text-[#B8A16A] font-mono font-bold">
+                    {np.categories?.[item.category] || item.category} · {item.publishedAt}
                   </div>
-                  <div className="font-bold text-xs text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                  <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] mt-1">
                     {item.title[currentLang] || item.title.en}
                   </div>
-                  <p className="text-xs text-black/70 dark:text-white/70 mt-1 line-clamp-2">
+                  <p className="text-xs font-bold text-[#171917] dark:text-white/85 mt-1 line-clamp-2">
                     {item.summary[currentLang] || item.summary.en}
                   </p>
                 </div>
@@ -314,29 +329,29 @@ export function PublicViews({
           </div>
 
           {/* Digital Library Preview */}
-          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/10 space-y-4">
+          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 {t.nav.library}
               </h3>
               <button
                 type="button"
                 onClick={() => setActiveTab('library')}
-                className="text-xs font-semibold text-[#123C32] dark:text-[#B8A16A] hover:underline"
+                className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A] hover:underline"
               >
-                Browse Books ({books.length})
+                {hs.browseBooks || 'Browse Books'} ({books.length})
               </button>
             </div>
             <div className="space-y-3">
               {books.slice(0, 2).map((bk) => (
-                <div key={bk.id} className="p-3.5 rounded-2xl bg-[#F7F5EF]/70 dark:bg-black/20 border border-black/5">
-                  <div className="text-[11px] text-[#B8A16A] font-semibold">
-                    {bk.category} · {bk.languageLabel}
+                <div key={bk.id} className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10">
+                  <div className="text-[11px] text-[#123C32] dark:text-[#B8A16A] font-bold">
+                    {lp.categories?.[bk.category] || bk.category} · {bk.languageLabel}
                   </div>
-                  <div className="font-bold text-xs text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                  <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] mt-1">
                     {bk.title[currentLang] || bk.title.en}
                   </div>
-                  <div className="text-[11px] text-black/60 dark:text-white/60 mt-0.5">
+                  <div className="text-xs font-bold text-[#171917] dark:text-white/80 mt-0.5">
                     {bk.author[currentLang] || bk.author.en}
                   </div>
                 </div>
@@ -345,30 +360,30 @@ export function PublicViews({
           </div>
 
           {/* Masoora Community Preview */}
-          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/10 space-y-4">
+          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 {t.nav.masoora}
               </h3>
               <button
                 type="button"
                 onClick={() => setActiveTab('masoora')}
-                className="text-xs font-semibold text-[#123C32] dark:text-[#B8A16A] hover:underline"
+                className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A] hover:underline"
               >
-                Open Community
+                {hs.openMasoora || 'Open Community'}
               </button>
             </div>
             <div className="space-y-3">
               {approvedMasoora.slice(0, 2).map((ms) => (
-                <div key={ms.id} className="p-3.5 rounded-2xl bg-[#F7F5EF]/70 dark:bg-black/20 border border-black/5">
-                  <div className="text-[11px] text-black/50 dark:text-white/50">
-                    {ms.type.toUpperCase()} · {ms.createdAt}
+                <div key={ms.id} className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10">
+                  <div className="text-[11px] font-bold text-[#123C32] dark:text-[#B8A16A]">
+                    {mp.tabs?.[ms.type] || ms.type} · {ms.createdAt}
                   </div>
-                  <div className="font-bold text-xs text-[#123C32] dark:text-[#F7F5EF] mt-1">
-                    {ms.title}
+                  <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                    {getMasooraTitle(ms)}
                   </div>
-                  <p className="text-xs text-black/70 dark:text-white/70 mt-1 line-clamp-2">
-                    {ms.answer || ms.body}
+                  <p className="text-xs font-bold text-[#171917] dark:text-white/85 mt-1 line-clamp-2">
+                    {getMasooraAnswer(ms) || getMasooraBody(ms)}
                   </p>
                 </div>
               ))}
@@ -380,26 +395,26 @@ export function PublicViews({
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="p-8 bg-[#123C32] text-[#F7F5EF] rounded-3xl shadow-xl grid grid-cols-1 lg:grid-cols-3 gap-8 items-center">
             <div className="lg:col-span-2 space-y-3">
-              <div className="text-xs font-mono text-[#B8A16A] uppercase tracking-wider">
+              <div className="text-xs font-mono font-bold text-[#B8A16A] uppercase tracking-wider">
                 {settings.registrationNumber} • {settings.openingHours[currentLang] || settings.openingHours.en}
               </div>
-              <h3 className="text-2xl font-bold font-serif">
+              <h3 className="text-2xl font-extrabold font-serif">
                 {settings.collegeName[currentLang] || settings.collegeName.en}
               </h3>
-              <p className="text-xs sm:text-sm text-[#F7F5EF]/80 leading-relaxed">
+              <p className="text-sm font-bold text-[#F7F5EF]/95 leading-relaxed">
                 {settings.address[currentLang] || settings.address.en}
               </p>
-              <div className="flex flex-wrap gap-5 pt-2 text-xs">
+              <div className="flex flex-wrap gap-5 pt-2 text-xs sm:text-sm font-bold">
                 <span className="flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-[#B8A16A]" />
+                  <Phone className="w-4 h-4 text-[#B8A16A]" />
                   <span className="font-mono">{settings.phone}</span>
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <MessageCircle className="w-3.5 h-3.5 text-[#B8A16A]" />
+                  <MessageCircle className="w-4 h-4 text-[#B8A16A]" />
                   <span className="font-mono">{settings.whatsapp}</span>
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-[#B8A16A]" />
+                  <Mail className="w-4 h-4 text-[#B8A16A]" />
                   <span className="font-mono">{settings.email}</span>
                 </span>
               </div>
@@ -408,16 +423,16 @@ export function PublicViews({
               <button
                 type="button"
                 onClick={() => setActiveTab('contact')}
-                className="px-6 py-3 rounded-full bg-[#B8A16A] text-[#123C32] font-bold text-xs text-center hover:bg-[#d1b97e] transition-colors"
+                className="px-6 py-3.5 rounded-full bg-[#B8A16A] text-[#123C32] font-extrabold text-xs sm:text-sm text-center hover:bg-[#d1b97e] transition-colors"
               >
-                View Map & Contact Office
+                {hs.viewMapBtn || 'View Map & Contact Office'}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('fees')}
-                className="px-6 py-3 rounded-full bg-white/10 hover:bg-white/20 text-white font-semibold text-xs text-center transition-colors"
+                className="px-6 py-3.5 rounded-full bg-white/15 hover:bg-white/25 text-white font-extrabold text-xs sm:text-sm text-center transition-colors"
               >
-                Old Student Contribution (சந்தா)
+                {hs.santhaBtn || 'Old Student Contribution (சந்தா)'}
               </button>
             </div>
           </div>
@@ -437,77 +452,77 @@ export function PublicViews({
             referrerPolicy="no-referrer"
             className="w-24 h-24 object-contain mx-auto"
           />
-          <div className="text-xs font-mono text-[#B8A16A] font-semibold">
+          <div className="text-xs font-mono text-[#B8A16A] font-extrabold">
             {settings.registrationNumber}
           </div>
-          <h1 className="text-3xl sm:text-4xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+          <h1 className="text-3xl sm:text-4xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
             {settings.collegeName[currentLang] || settings.collegeName.en}
           </h1>
-          <p className="text-sm text-[#171917]/75 dark:text-white/75 leading-relaxed">
+          <p className="text-sm sm:text-base font-bold text-[#171917] dark:text-white/90 leading-relaxed">
             {settings.address[currentLang] || settings.address.en}
           </p>
         </div>
 
         {/* Vision & Mission */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs sm:text-sm">
-          <div className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 space-y-3">
+          <div className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-3">
             <Compass className="w-7 h-7 text-[#123C32] dark:text-[#B8A16A]" />
-            <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-              Sacred Motto & Vision
+            <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              {ap.visionTitle}
             </h2>
-            <p className="text-[#171917]/80 dark:text-white/80 leading-relaxed">
-              Guided by the principle inscribed on our emblem — <strong>"العلم ليس بسلعة تباع"</strong> (Sacred knowledge is a trust, not a commodity) — Sirajiyya Arabic College is dedicated to preserving the Noble Qur’an and authentic Sunnah in Thampalakamam, Trincomalee, Sri Lanka.
+            <p className="text-[#171917] dark:text-white/90 font-bold leading-relaxed">
+              {ap.visionBody}
             </p>
           </div>
 
-          <div className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 space-y-3">
+          <div className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-3">
             <ShieldCheck className="w-7 h-7 text-[#123C32] dark:text-[#B8A16A]" />
-            <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-              Academic & Moral Mission
+            <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              {ap.missionTitle}
             </h2>
-            <p className="text-[#171917]/80 dark:text-white/80 leading-relaxed">
-              We cultivate Huffaz and Shareeah scholars of exemplary character (Akhlaq) through our two dedicated academic programmes: <strong>Hifl (Hifz)</strong> and <strong>Kitab (Shareeah)</strong>, serving the Muslim community and wider society in Sri Lanka.
+            <p className="text-[#171917] dark:text-white/90 font-bold leading-relaxed">
+              {ap.missionBody}
             </p>
           </div>
         </div>
 
         <IslamicSectionDivider />
 
-        {/* Detailed Programmes Breakdown (Strictly Hifl & Kitab) */}
+        {/* Detailed Programmes Breakdown (Strictly Hifl & Kitab — NO MONTHLY FEE SHOWN) */}
         <div className="space-y-6">
           <div className="text-center max-w-2xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-              Academic Programmes (Hifl & Kitab)
+            <h2 className="text-2xl sm:text-3xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              {ap.programmesHeading}
             </h2>
-            <p className="text-xs sm:text-sm text-black/65 dark:text-white/65 mt-1">
-              Two focused programmes designed for deep mastery of the Noble Qur’an and Islamic Jurisprudence.
+            <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-1">
+              {ap.programmesSubheading}
             </p>
           </div>
 
           {programmes.map((prog) => (
             <div
               key={prog.id}
-              className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 shadow-sm space-y-5"
+              className="p-8 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 shadow-sm space-y-5"
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-black/5 pb-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-black/10 pb-4">
                 <div>
-                  <div className="text-xs font-mono text-[#B8A16A] font-bold">
-                    {prog.code} • Monthly Fee: LKR {(settings.programmeFees[prog.id] || prog.monthlyFeeLkr).toLocaleString()}
+                  <div className="text-xs font-mono text-[#B8A16A] font-extrabold">
+                    {prog.code} • {hs.campusBadge}
                   </div>
-                  <h3 className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                  <h3 className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
                     {prog.name[currentLang] || prog.name.en}
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => onSelectProgrammeForAdmission(prog.id)}
-                  className="px-6 py-2.5 rounded-full bg-[#123C32] text-[#F7F5EF] text-xs font-bold hover:bg-[#1B4D3E] shrink-0"
+                  className="px-6 py-3 rounded-full bg-[#123C32] text-[#F7F5EF] text-xs sm:text-sm font-extrabold hover:bg-[#1B4D3E] shrink-0"
                 >
-                  Apply for {prog.id === 'Hifl' ? 'Hifl (Hifz)' : 'Kitab (Shareeah)'}
+                  {ap.applyForProgramme}
                 </button>
               </div>
 
-              <p className="text-xs sm:text-sm text-[#171917]/80 dark:text-white/80 leading-relaxed">
+              <p className="text-sm font-bold text-[#171917] dark:text-white/90 leading-relaxed">
                 {prog.description[currentLang] || prog.description.en}
               </p>
 
@@ -515,10 +530,10 @@ export function PublicViews({
                 {(prog.curriculumHighlights[currentLang] || prog.curriculumHighlights.en).map((item, idx) => (
                   <div
                     key={idx}
-                    className="p-3.5 rounded-2xl bg-[#F7F5EF]/70 dark:bg-black/20 border border-black/5 flex items-center gap-2.5 text-xs"
+                    className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10 flex items-center gap-2.5 text-xs sm:text-sm"
                   >
                     <CheckCircle2 className="w-4 h-4 text-[#123C32] dark:text-[#B8A16A] shrink-0" />
-                    <span className="font-medium text-[#171917] dark:text-[#F7F5EF]">{item}</span>
+                    <span className="font-bold text-[#171917] dark:text-[#F7F5EF]">{item}</span>
                   </div>
                 ))}
               </div>
@@ -534,41 +549,41 @@ export function PublicViews({
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
         <div className="text-center max-w-3xl mx-auto">
-          <h1 className="text-3xl sm:text-4xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+          <h1 className="text-3xl sm:text-4xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
             {t.nav.library}
           </h1>
-          <p className="text-xs sm:text-sm text-black/65 dark:text-white/70 mt-2">
-            Classical Islamic manuscripts, Tajweed primers, Hadith collections, and Arabic grammar texts for Hifl and Kitab students.
+          <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-2">
+            {lp.subtitle}
           </p>
         </div>
 
         {/* Search & Category Filter */}
-        <div className="bg-white dark:bg-[#152E26] p-5 rounded-3xl border border-[#123C32]/15 flex flex-col md:flex-row gap-4 items-center justify-between">
+        <div className="bg-white dark:bg-[#152E26] p-5 rounded-3xl border-2 border-[#123C32]/15 flex flex-col md:flex-row gap-4 items-center justify-between">
           <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 text-black/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#123C32] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={librarySearch}
               onChange={(e) => setLibrarySearch(e.target.value)}
-              placeholder="Search books by title, author, or subject..."
-              aria-label="Search library books"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/15 text-xs bg-[#F7F5EF]/50 dark:bg-black/20"
+              placeholder={lp.searchPlaceholder}
+              aria-label={lp.searchPlaceholder}
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/20 text-xs sm:text-sm font-bold bg-[#F7F5EF]/70 dark:bg-black/20"
             />
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {categories.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setLibraryCategory(cat)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 ${
                   libraryCategory === cat
                     ? 'bg-[#123C32] text-[#F7F5EF]'
-                    : 'bg-[#F7F5EF] dark:bg-white/5 text-[#171917] dark:text-white/80 hover:bg-[#123C32]/10'
+                    : 'bg-[#F7F5EF] dark:bg-white/10 text-[#123C32] dark:text-white hover:bg-[#123C32]/15'
                 }`}
               >
-                {cat}
+                {lp.categories?.[cat] || cat}
               </button>
             ))}
           </div>
@@ -579,36 +594,36 @@ export function PublicViews({
           {filteredBooks.map((book) => (
             <div
               key={book.id}
-              className="bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 overflow-hidden shadow-sm flex flex-col justify-between"
+              className="bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 overflow-hidden shadow-sm flex flex-col justify-between"
             >
               <div>
                 {/* SVG Illuminated Book Cover Thumbnail */}
                 <div className="h-44 bg-gradient-to-br from-[#123C32] via-[#1B4D3E] to-[#0D2B24] p-5 flex flex-col justify-between text-[#F7F5EF] relative border-b-2 border-[#B8A16A]">
-                  <div className="text-[10px] font-mono text-[#B8A16A] uppercase tracking-wider">
-                    {book.category}
+                  <div className="text-[11px] font-bold text-[#B8A16A]">
+                    {lp.categories?.[book.category] || book.category}
                   </div>
                   <div className="my-auto text-center px-2">
-                    <div className="font-serif font-bold text-base text-[#F7F5EF] line-clamp-2">
+                    <div className="font-serif font-extrabold text-base text-[#F7F5EF] line-clamp-2">
                       {book.title.ar}
                     </div>
-                    <div className="text-[11px] text-[#B8A16A] mt-1 line-clamp-1">
-                      {book.title.en}
+                    <div className="text-xs font-bold text-[#B8A16A] mt-1 line-clamp-1">
+                      {book.title[currentLang] || book.title.en}
                     </div>
                   </div>
-                  <div className="flex justify-between items-center text-[10px] text-white/70 font-mono">
+                  <div className="flex justify-between items-center text-[11px] text-white/90 font-mono font-bold">
                     <span>{book.languageLabel}</span>
-                    {book.pages && <span>{book.pages} pp.</span>}
+                    {book.pages && <span>{book.pages} {lp.pagesLabel}</span>}
                   </div>
                 </div>
 
                 <div className="p-5 space-y-2">
-                  <h3 className="font-serif font-bold text-base text-[#123C32] dark:text-[#F7F5EF]">
+                  <h3 className="font-serif font-extrabold text-base text-[#123C32] dark:text-[#F7F5EF]">
                     {book.title[currentLang] || book.title.en}
                   </h3>
-                  <div className="text-xs font-medium text-[#B8A16A]">
+                  <div className="text-xs font-extrabold text-[#B8A16A]">
                     {book.author[currentLang] || book.author.en}
                   </div>
-                  <p className="text-xs text-black/70 dark:text-white/70 line-clamp-3 leading-relaxed">
+                  <p className="text-xs font-bold text-[#171917] dark:text-white/85 line-clamp-3 leading-relaxed">
                     {book.description[currentLang] || book.description.en}
                   </p>
                 </div>
@@ -618,22 +633,22 @@ export function PublicViews({
                 <button
                   type="button"
                   onClick={() => setSelectedBook(book)}
-                  className="px-3 py-2 rounded-xl border border-[#123C32]/20 text-xs font-semibold text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32]/5"
+                  className="px-3.5 py-2 rounded-xl border-2 border-[#123C32]/25 text-xs font-extrabold text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32]/5"
                 >
-                  Details
+                  {lp.detailsBtn}
                 </button>
                 {book.downloadAllowed ? (
                   <button
                     type="button"
                     onClick={() => handleDownloadBook(book)}
-                    className="px-3.5 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-semibold flex items-center gap-1.5 hover:bg-[#1B4D3E]"
+                    className="px-3.5 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold flex items-center gap-1.5 hover:bg-[#1B4D3E]"
                   >
                     <Download className="w-3.5 h-3.5 text-[#B8A16A]" />
-                    <span>Download</span>
+                    <span>{lp.downloadBtn}</span>
                   </button>
                 ) : (
-                  <span className="text-[11px] text-black/45 dark:text-white/45 italic">
-                    Reference Only
+                  <span className="text-xs font-bold text-[#171917]/60 dark:text-white/60">
+                    {lp.referenceOnly}
                   </span>
                 )}
               </div>
@@ -644,49 +659,51 @@ export function PublicViews({
         {/* Book Details Modal */}
         {selectedBook && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-[#152E26] rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-4 shadow-2xl border border-[#B8A16A]/40">
+            <div className="bg-white dark:bg-[#152E26] rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-4 shadow-2xl border-2 border-[#B8A16A]/50">
               <div className="flex justify-between items-start">
                 <div>
-                  <div className="text-xs font-mono text-[#B8A16A]">{selectedBook.category}</div>
-                  <h3 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                  <div className="text-xs font-bold text-[#B8A16A]">
+                    {lp.categories?.[selectedBook.category] || selectedBook.category}
+                  </div>
+                  <h3 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
                     {selectedBook.title[currentLang] || selectedBook.title.en}
                   </h3>
-                  <div className="text-xs text-black/60 dark:text-white/60 mt-0.5">
+                  <div className="text-xs font-bold text-[#171917]/80 dark:text-white/80 mt-0.5">
                     {selectedBook.author[currentLang] || selectedBook.author.en}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedBook(null)}
-                  aria-label="Close book details"
+                  aria-label={lp.closeBtn}
                   className="p-1.5 rounded-xl hover:bg-black/5"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <p className="text-xs sm:text-sm text-black/80 dark:text-white/80 leading-relaxed">
+              <p className="text-sm font-bold text-[#171917] dark:text-white/90 leading-relaxed">
                 {selectedBook.description[currentLang] || selectedBook.description.en}
               </p>
-              <div className="text-xs font-mono text-black/60 dark:text-white/60">
-                Language: {selectedBook.languageLabel} · Pages: {selectedBook.pages || 'N/A'}
+              <div className="text-xs font-mono font-bold text-[#123C32] dark:text-[#B8A16A]">
+                {lp.languageLabel}: {selectedBook.languageLabel} · {lp.pagesLabel}: {selectedBook.pages || '—'}
               </div>
               <div className="pt-3 flex justify-end gap-2">
                 {selectedBook.downloadAllowed && (
                   <button
                     type="button"
                     onClick={() => handleDownloadBook(selectedBook)}
-                    className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-bold flex items-center gap-1.5"
+                    className="px-4 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold flex items-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5 text-[#B8A16A]" />
-                    <span>Download Volume</span>
+                    <span>{lp.downloadBtn}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setSelectedBook(null)}
-                  className="px-4 py-2 rounded-xl border border-black/15 text-xs font-semibold"
+                  className="px-4 py-2.5 rounded-xl border border-black/20 text-xs font-extrabold"
                 >
-                  Close
+                  {lp.closeBtn}
                 </button>
               </div>
             </div>
@@ -701,38 +718,40 @@ export function PublicViews({
       (m) => masooraFilter === 'all' || m.type === masooraFilter
     );
 
+    const filterKeys: ('all' | MasooraItem['type'])[] = [
+      'all',
+      'question',
+      'announcement',
+      'event',
+      'completed_event',
+      'appreciation'
+    ];
+
     return (
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
         <div className="text-center max-w-3xl mx-auto">
-          <h1 className="text-3xl sm:text-4xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-            Masoora (மஸூரா / بوابة مسورة) — Community & Consultation
+          <h1 className="text-3xl sm:text-4xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            {mp.title}
           </h1>
-          <p className="text-xs sm:text-sm text-black/70 dark:text-white/70 mt-2">
-            Ask scholarly or admission questions, read official college announcements, explore completed events, and view the Appreciation & Thank-You Wall.
+          <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-2">
+            {mp.subtitle}
           </p>
         </div>
 
         {/* Filter Tabs */}
         <div className="flex flex-wrap justify-center gap-2">
-          {[
-            { id: 'all', label: 'All Community Posts' },
-            { id: 'question', label: 'Questions & Answers' },
-            { id: 'announcement', label: 'Announcements' },
-            { id: 'event', label: 'Upcoming Events' },
-            { id: 'completed_event', label: 'Completed Events' },
-            { id: 'appreciation', label: 'Appreciation Wall (Thank You)' }
-          ].map((tab) => (
+          {filterKeys.map((key) => (
             <button
-              key={tab.id}
+              key={key}
               type="button"
-              onClick={() => setMasooraFilter(tab.id as any)}
-              className={`px-4 py-2 rounded-full text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                masooraFilter === tab.id
+              onClick={() => setMasooraFilter(key)}
+              className={`px-4 py-2.5 rounded-full text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 ${
+                masooraFilter === key
                   ? 'bg-[#123C32] text-[#F7F5EF]'
-                  : 'bg-white dark:bg-[#152E26] text-[#171917] dark:text-white border border-black/10'
+                  : 'bg-white dark:bg-[#152E26] text-[#123C32] dark:text-white border-2 border-[#123C32]/15'
               }`}
             >
-              {tab.label}
+              {mp.tabs?.[key] || key}
             </button>
           ))}
         </div>
@@ -743,40 +762,39 @@ export function PublicViews({
             {displayedMasoora.map((item) => (
               <div
                 key={item.id}
-                className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 shadow-sm space-y-3"
+                className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 shadow-sm space-y-3"
               >
-                <div className="flex items-center justify-between text-xs text-black/55 dark:text-white/55">
+                <div className="flex items-center justify-between text-xs font-bold text-[#171917]/75 dark:text-white/75">
                   <span>
-                    <strong className="text-[#123C32] dark:text-[#B8A16A] uppercase">
-                      {item.type.replace('_', ' ')}
+                    <strong className="text-[#123C32] dark:text-[#B8A16A]">
+                      {mp.tabs?.[item.type] || item.type}
                     </strong>{' '}
-                    · {item.authorName} ({item.authorRole}) · {item.createdAt}
+                    · {item.authorName} · {item.createdAt}
                   </span>
                   <button
                     type="button"
                     onClick={() => onReportMasooraItem(item.id)}
-                    title="Report post to moderators"
-                    className="text-[11px] text-black/40 hover:text-red-700 flex items-center gap-1"
+                    className="text-xs font-bold text-[#171917]/60 hover:text-red-700 flex items-center gap-1"
                   >
                     <Flag className="w-3 h-3" />
-                    <span>Report</span>
+                    <span>{mp.reportBtn}</span>
                   </button>
                 </div>
 
-                <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                  {item.title}
+                <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  {getMasooraTitle(item)}
                 </h3>
-                <p className="text-xs sm:text-sm text-black/80 dark:text-white/80 leading-relaxed">
-                  {item.body}
+                <p className="text-xs sm:text-sm font-bold text-[#171917] dark:text-white/90 leading-relaxed">
+                  {getMasooraBody(item)}
                 </p>
 
-                {item.answer && (
-                  <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-[#B8A16A]/40 space-y-1">
-                    <div className="text-[11px] font-bold text-[#123C32] dark:text-[#B8A16A]">
-                      Official Answer by {item.answeredBy || 'College Faculty'}:
+                {getMasooraAnswer(item) && (
+                  <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border-2 border-[#B8A16A]/50 space-y-1">
+                    <div className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A]">
+                      {mp.officialAnswer} ({item.answeredBy || settings.collegeName[currentLang]}):
                     </div>
-                    <p className="text-xs text-black/80 dark:text-white/80 leading-relaxed">
-                      {item.answer}
+                    <p className="text-xs sm:text-sm font-bold text-[#171917] dark:text-white/90 leading-relaxed">
+                      {getMasooraAnswer(item)}
                     </p>
                   </div>
                 )}
@@ -784,19 +802,18 @@ export function PublicViews({
             ))}
           </div>
 
-          {/* Submit Question or Appreciation Note Form (Moderated Queue) */}
-          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 shadow-sm h-fit space-y-4">
-            <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-              Ask a Question or Post Appreciation
+          {/* Submit Question or Appreciation Note Form */}
+          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 shadow-sm h-fit space-y-4">
+            <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              {mp.formTitle}
             </h3>
-            <p className="text-xs text-black/60 dark:text-white/60">
-              New submissions enter our moderation queue and appear publicly once approved or answered by authorised staff.
+            <p className="text-xs font-bold text-[#171917]/80 dark:text-white/80">
+              {mp.formSubtitle}
             </p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!newPostTitle.trim() || !newPostBody.trim() || !newPostAuthor.trim()) {
-                  triggerToast('Please fill in your name, subject, and message.');
                   return;
                 }
                 onSubmitMasooraPost({
@@ -809,63 +826,66 @@ export function PublicViews({
                 setNewPostBody('');
                 setNewPostAuthor('');
               }}
-              className="space-y-3 text-xs"
+              className="space-y-3 text-xs sm:text-sm"
             >
               <div>
-                <label className="block font-semibold text-[#123C32] dark:text-[#F7F5EF] mb-1">
-                  Post Category
+                <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                  {mp.categoryLabel}
                 </label>
                 <select
                   value={newPostType}
                   onChange={(e) => setNewPostType(e.target.value as any)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/50 dark:bg-black/20"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
                 >
-                  <option value="question">Question for Faculty / Administration</option>
-                  <option value="appreciation">Appreciation / Thank-You Wall Note</option>
+                  <option value="question">{mp.optQuestion}</option>
+                  <option value="appreciation">{mp.optAppreciation}</option>
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-[#123C32] dark:text-[#F7F5EF] mb-1">
-                  Your Full Name *
+                <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                  {mp.yourNameLabel}
                 </label>
                 <input
                   type="text"
+                  required
                   value={newPostAuthor}
                   onChange={(e) => setNewPostAuthor(e.target.value)}
-                  placeholder="Enter your name"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/50 dark:bg-black/20"
+                  placeholder={mp.yourNamePlaceholder}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#123C32] dark:text-[#F7F5EF] mb-1">
-                  Subject / Question Title *
+                <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                  {mp.subjectLabel}
                 </label>
                 <input
                   type="text"
+                  required
                   value={newPostTitle}
                   onChange={(e) => setNewPostTitle(e.target.value)}
-                  placeholder="Brief title of your question or note"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/50 dark:bg-black/20"
+                  placeholder={mp.subjectPlaceholder}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-[#123C32] dark:text-[#F7F5EF] mb-1">
-                  Details *
+                <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                  {mp.detailsLabel}
                 </label>
                 <textarea
                   rows={4}
+                  required
                   value={newPostBody}
                   onChange={(e) => setNewPostBody(e.target.value)}
-                  placeholder="Write your respectful question or appreciation message..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/50 dark:bg-black/20"
+                  placeholder={mp.detailsPlaceholder}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-3 rounded-full bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-bold text-xs flex items-center justify-center gap-2"
+                className="w-full py-3.5 rounded-full bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2"
               >
-                <Send className="w-3.5 h-3.5 text-[#B8A16A]" />
-                <span>Submit to Moderation Queue</span>
+                <Send className="w-4 h-4 text-[#B8A16A]" />
+                <span>{mp.submitBtn}</span>
               </button>
             </form>
           </div>
@@ -878,11 +898,11 @@ export function PublicViews({
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
         <div className="text-center max-w-2xl mx-auto">
-          <h1 className="text-3xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+          <h1 className="text-3xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
             {t.nav.newsEvents}
           </h1>
-          <p className="text-xs sm:text-sm text-black/65 dark:text-white/70 mt-1">
-            Official bulletins, intake notices, and academic events at Sirajiyya Arabic College.
+          <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-1">
+            {np.subtitle}
           </p>
         </div>
 
@@ -890,15 +910,15 @@ export function PublicViews({
           {publishedNews.map((item) => (
             <div
               key={item.id}
-              className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 shadow-sm space-y-2"
+              className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 shadow-sm space-y-2"
             >
-              <div className="text-xs font-mono text-[#B8A16A]">
-                {item.category} · {item.publishedAt}
+              <div className="text-xs font-mono font-extrabold text-[#B8A16A]">
+                {np.categories?.[item.category] || item.category} · {item.publishedAt}
               </div>
-              <h3 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              <h3 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 {item.title[currentLang] || item.title.en}
               </h3>
-              <p className="text-xs sm:text-sm text-black/75 dark:text-white/75 leading-relaxed">
+              <p className="text-sm font-bold text-[#171917] dark:text-white/90 leading-relaxed">
                 {item.summary[currentLang] || item.summary.en}
               </p>
             </div>
@@ -912,26 +932,26 @@ export function PublicViews({
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
       <div className="text-center max-w-2xl mx-auto">
-        <h1 className="text-3xl sm:text-4xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+        <h1 className="text-3xl sm:text-4xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
           {t.nav.contact} — {settings.collegeName[currentLang] || settings.collegeName.en}
         </h1>
-        <p className="text-xs sm:text-sm text-black/70 dark:text-white/70 mt-2">
+        <p className="text-sm font-bold text-[#171917]/85 dark:text-white/85 mt-2">
           {settings.address[currentLang] || settings.address.en}
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="space-y-6">
-          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 space-y-4 text-xs sm:text-sm">
-            <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-              Official Campus Coordinates
+          <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-4 text-xs sm:text-sm">
+            <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              {cp.coordinatesTitle}
             </h2>
             <div className="space-y-3">
               <div className="flex items-start gap-3">
                 <MapPin className="w-5 h-5 text-[#B8A16A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">Address</div>
-                  <div className="text-black/75 dark:text-white/75">
+                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">{cp.addressLabel}</div>
+                  <div className="font-bold text-[#171917] dark:text-white/90">
                     {settings.address[currentLang] || settings.address.en}
                   </div>
                 </div>
@@ -939,24 +959,24 @@ export function PublicViews({
               <div className="flex items-start gap-3">
                 <Phone className="w-5 h-5 text-[#B8A16A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">Phone & WhatsApp</div>
-                  <div className="font-mono text-black/75 dark:text-white/75">
-                    Phone: {settings.phone} | WhatsApp: {settings.whatsapp}
+                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">{cp.phoneLabel}</div>
+                  <div className="font-mono font-bold text-[#171917] dark:text-white/90">
+                    {settings.phone} | WhatsApp: {settings.whatsapp}
                   </div>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <Mail className="w-5 h-5 text-[#B8A16A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">Official Email</div>
-                  <div className="font-mono text-black/75 dark:text-white/75">{settings.email}</div>
+                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">{cp.emailLabel}</div>
+                  <div className="font-mono font-bold text-[#171917] dark:text-white/90">{settings.email}</div>
                 </div>
               </div>
               <div className="flex items-start gap-3">
                 <Clock className="w-5 h-5 text-[#B8A16A] shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">Opening Hours</div>
-                  <div className="text-black/75 dark:text-white/75">
+                  <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">{cp.hoursLabel}</div>
+                  <div className="font-bold text-[#171917] dark:text-white/90">
                     {settings.openingHours[currentLang] || settings.openingHours.en}
                   </div>
                 </div>
@@ -969,73 +989,74 @@ export function PublicViews({
             onSubmit={(e) => {
               e.preventDefault();
               if (!contactName.trim() || !contactMsg.trim()) {
-                triggerToast('Please enter your name and inquiry message.');
                 return;
               }
-              triggerToast('Your message has been logged for the Administration Office.');
+              triggerToast('✓');
               setContactName('');
               setContactPhone('');
               setContactMsg('');
             }}
-            className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 space-y-4 text-xs"
+            className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-4 text-xs sm:text-sm"
           >
-            <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-              Send an Official Inquiry
+            <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              {cp.inquiryTitle}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold mb-1">Full Name *</label>
+                <label className="block font-extrabold mb-1">{cp.nameLabel}</label>
                 <input
                   type="text"
+                  required
                   value={contactName}
                   onChange={(e) => setContactName(e.target.value)}
-                  placeholder="Your Name"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/50 dark:bg-black/20"
+                  placeholder={cp.namePlaceholder}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Phone / WhatsApp</label>
+                <label className="block font-extrabold mb-1">{cp.phoneInputLabel}</label>
                 <input
                   type="tel"
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
                   placeholder="075 888 8127"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/50 dark:bg-black/20 font-mono"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-mono font-bold"
                 />
               </div>
             </div>
             <div>
-              <label className="block font-semibold mb-1">Message *</label>
+              <label className="block font-extrabold mb-1">{cp.msgLabel}</label>
               <textarea
                 rows={3}
+                required
                 value={contactMsg}
                 onChange={(e) => setContactMsg(e.target.value)}
-                placeholder="How can the Administration Office assist you?"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/50 dark:bg-black/20"
+                placeholder={cp.msgPlaceholder}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/70 dark:bg-black/20 font-bold"
               />
             </div>
             <button
               type="submit"
-              className="px-6 py-3 rounded-full bg-[#123C32] text-[#F7F5EF] font-bold hover:bg-[#1B4D3E]"
+              className="px-6 py-3 rounded-full bg-[#123C32] text-[#F7F5EF] font-extrabold hover:bg-[#1B4D3E]"
             >
-              Send Message
+              {cp.sendBtn}
             </button>
           </form>
         </div>
 
         {/* Map Embed of Thampalakamam, Trincomalee */}
-        <div className="bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 overflow-hidden shadow-sm flex flex-col">
-          <div className="p-4 border-b border-black/5 flex items-center justify-between text-xs">
-            <span className="font-bold text-[#123C32] dark:text-[#F7F5EF]">
-              No. 494, Siraj Nagar, Thampalakamam, 31314, Trincomalee
+        <div className="bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 overflow-hidden shadow-sm flex flex-col">
+          <div className="p-4 border-b border-black/10 flex items-center justify-between text-xs sm:text-sm">
+            <span className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+              {settings.address[currentLang] || settings.address.en}
             </span>
             <a
               href="https://www.openstreetmap.org/?mlat=8.6008&mlon=81.0925#map=14/8.6008/81.0925"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#B8A16A] font-semibold hover:underline"
+              className="text-[#B8A16A] font-extrabold hover:underline shrink-0 ms-2"
             >
-              Open Full Map
+              {cp.openMapBtn}
             </a>
           </div>
           <iframe

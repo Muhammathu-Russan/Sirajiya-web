@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Phone,
   Mail,
@@ -43,11 +43,14 @@ import {
   type NewsArticle,
   type StaffAccount,
   type AuditLogEntry,
-  type NotificationLogEntry
+  type NotificationLogEntry,
+  type FinanceLedgerEntry
 } from './data/initialTranslationsAndData';
 import { PublicViews } from './components/PublicViews';
 import { AdmissionsView, FeeAndSanthaView } from './components/AdmissionsAndFeesViews';
 import { AdminDashboardView } from './components/AdminDashboardView';
+
+const STORAGE_KEY = 'sirajiyya_cms_portal_state_v2';
 
 export default function App() {
   // Navigation & Language State (Persisted)
@@ -61,7 +64,7 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [defaultAdmissionSection, setDefaultAdmissionSection] = useState<ProgrammeCode>('Hifl');
 
-  // CMS & Institutional State (Editable from Admin without touching code)
+  // CMS & Institutional State (Synced with PostgreSQL /api/... & Local Persistence)
   const [settings, setSettings] = useState<CollegeSettings>(INITIAL_SETTINGS);
   const [programmes, setProgrammes] = useState<ProgrammeInfo[]>(AUTHENTIC_PROGRAMMES);
   const [translationsState, setTranslationsState] = useState(UI_TRANSLATIONS);
@@ -69,22 +72,34 @@ export default function App() {
   const [masooraItems, setMasooraItems] = useState<MasooraItem[]>(INITIAL_MASOORA_ITEMS);
   const [news, setNews] = useState<NewsArticle[]>(INITIAL_NEWS);
 
-  // Clean Seeder State: Only Super Admin, fee settings & translations seeded initially.
-  // No fake students or fake payments!
+  // Admissions, Student Records, Fee Invoices & Complete Finance Ledger
   const [applications, setApplications] = useState<AdmissionApplication[]>([]);
   const [appNicMap, setAppNicMap] = useState<Record<string, string>>({});
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
+  const [financeEntries, setFinanceEntries] = useState<FinanceLedgerEntry[]>([]);
 
-  // Staff & RBAC State (Seeded with only the initial Super Admin from .env)
+  // Staff & RBAC State
   const [isStaffLoggedIn, setIsStaffLoggedIn] = useState<boolean>(false);
+  const [apiToken, setApiToken] = useState<string | null>(() =>
+    sessionStorage.getItem('sirajiyya_api_token')
+  );
   const [activeRole, setActiveRole] = useState<StaffRole>('Super Admin');
   const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>([
     {
       id: 'staff-super-admin-1',
       name: 'Sirajiyya Super Admin',
       email: 'sirajiyya2002@gmail.com',
+      role: 'Super Admin',
+      twoFactorEnabled: true,
+      active: true,
+      createdAt: '2026-11-01'
+    },
+    {
+      id: 'staff-super-admin-2',
+      name: 'Official Admin',
+      email: 'info@sirajiyya-ac.lk',
       role: 'Super Admin',
       twoFactorEnabled: true,
       active: true,
@@ -98,7 +113,7 @@ export default function App() {
       id: 'audit-init',
       actor: 'System Seeder',
       role: 'Super Admin',
-      action: 'Seeded Initial Super Admin, Fee Settings & Trilingual Dictionary',
+      action: 'Initialized Institutional Database & Security Controls',
       target: 'sirajiyya-ac.lk',
       timestamp: '2026-11-01 07:00',
       ip: '127.0.0.1'
@@ -112,15 +127,36 @@ export default function App() {
       recipient: 'sirajiyya2002@gmail.com',
       subject: 'Notification Driver Readiness Check',
       status: 'Not configured — logged honestly',
-      detail: 'Set MAIL_HOST and credentials in .env or Admin Settings to enable live dispatch.',
+      detail: 'Configure SMTP credentials in Admin Settings to enable live dispatch.',
       timestamp: '2026-11-01 07:00'
     }
   ]);
 
-  const t = useMemo(
-    () => translationsState[currentLang] || translationsState.en,
-    [translationsState, currentLang]
-  );
+  const hydratedRef = useRef(false);
+
+  // Merge translations so newly added keys in UI_TRANSLATIONS are always present
+  const t = useMemo(() => {
+    const base = UI_TRANSLATIONS[currentLang] || UI_TRANSLATIONS.en;
+    const custom = translationsState[currentLang] || {};
+    return {
+      ...base,
+      ...custom,
+      nav: { ...base.nav, ...(custom.nav || {}) },
+      hero: { ...base.hero, ...(custom.hero || {}) },
+      stats: { ...base.stats, ...(custom.stats || {}) },
+      sections: { ...base.sections, ...(custom.sections || {}) },
+      homeSection: { ...base.homeSection, ...(custom.homeSection || {}) },
+      aboutPage: { ...base.aboutPage, ...(custom.aboutPage || {}) },
+      libraryPage: { ...base.libraryPage, ...(custom.libraryPage || {}) },
+      masooraPage: { ...base.masooraPage, ...(custom.masooraPage || {}) },
+      newsPage: { ...base.newsPage, ...(custom.newsPage || {}) },
+      contactPage: { ...base.contactPage, ...(custom.contactPage || {}) },
+      admission: { ...base.admission, ...(custom.admission || {}) },
+      feePortal: { ...base.feePortal, ...(custom.feePortal || {}) },
+      footer: { ...base.footer, ...(custom.footer || {}) }
+    };
+  }, [translationsState, currentLang]);
+
   const isRtl = currentLang === 'ar';
 
   useEffect(() => {
@@ -136,6 +172,135 @@ export default function App() {
       document.documentElement.classList.remove('dark');
     }
   }, [darkMode]);
+
+  // 1. Load initial state from localStorage and PostgreSQL (/api/public/bootstrap)
+  useEffect(() => {
+    try {
+      const savedRaw = localStorage.getItem(STORAGE_KEY);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw);
+        if (parsed.settings) setSettings(parsed.settings);
+        if (Array.isArray(parsed.programmes)) setProgrammes(parsed.programmes);
+        if (Array.isArray(parsed.books)) setBooks(parsed.books);
+        if (Array.isArray(parsed.masooraItems)) setMasooraItems(parsed.masooraItems);
+        if (Array.isArray(parsed.news)) setNews(parsed.news);
+        if (Array.isArray(parsed.applications)) setApplications(parsed.applications);
+        if (parsed.appNicMap) setAppNicMap(parsed.appNicMap);
+        if (Array.isArray(parsed.students)) setStudents(parsed.students);
+        if (Array.isArray(parsed.transactions)) setTransactions(parsed.transactions);
+        if (Array.isArray(parsed.invoices)) setInvoices(parsed.invoices);
+        if (Array.isArray(parsed.financeEntries)) setFinanceEntries(parsed.financeEntries);
+        if (Array.isArray(parsed.staffAccounts)) setStaffAccounts(parsed.staffAccounts);
+      }
+    } catch {
+      // Ignore corrupt local cache
+    }
+
+    // Fetch public bootstrap data from PostgreSQL backend if running on live server
+    fetch('/api/public/bootstrap', { headers: { Accept: 'application/json' } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        if (data.settings) setSettings(data.settings);
+        if (Array.isArray(data.programmes) && data.programmes.length > 0) {
+          setProgrammes(data.programmes);
+        }
+        if (Array.isArray(data.books) && data.books.length > 0) setBooks(data.books);
+        if (Array.isArray(data.masooraItems) && data.masooraItems.length > 0) {
+          setMasooraItems(data.masooraItems);
+        }
+        if (Array.isArray(data.news) && data.news.length > 0) setNews(data.news);
+      })
+      .catch(() => {
+        // Offline / preview mode fallback
+      })
+      .finally(() => {
+        hydratedRef.current = true;
+      });
+  }, []);
+
+  // 2. Fetch full admin records from PostgreSQL when authenticated
+  useEffect(() => {
+    if (!isStaffLoggedIn) return;
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
+
+    fetch('/api/admin/state', { headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data) return;
+        if (Array.isArray(data.applications)) setApplications(data.applications);
+        if (data.appNicMap) setAppNicMap(data.appNicMap);
+        if (Array.isArray(data.students)) setStudents(data.students);
+        if (Array.isArray(data.transactions)) setTransactions(data.transactions);
+        if (Array.isArray(data.invoices)) setInvoices(data.invoices);
+        if (Array.isArray(data.financeEntries)) setFinanceEntries(data.financeEntries);
+        if (Array.isArray(data.staffAccounts) && data.staffAccounts.length > 0) {
+          setStaffAccounts(data.staffAccounts);
+        }
+        if (Array.isArray(data.auditLogs) && data.auditLogs.length > 0) {
+          setAuditLogs(data.auditLogs);
+        }
+      })
+      .catch(() => {
+        // Preview fallback
+      });
+  }, [isStaffLoggedIn, apiToken]);
+
+  // 3. Persist state changes to localStorage & PostgreSQL (/api/admin/sync)
+  useEffect(() => {
+    const payload = {
+      settings,
+      programmes,
+      books,
+      masooraItems,
+      news,
+      applications,
+      appNicMap,
+      students,
+      transactions,
+      invoices,
+      financeEntries,
+      staffAccounts,
+      auditLogs
+    };
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    if (hydratedRef.current && isStaffLoggedIn) {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      };
+      if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
+      fetch('/api/admin/sync', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      }).catch(() => {
+        // Handled locally if backend endpoint is offline
+      });
+    }
+  }, [
+    settings,
+    programmes,
+    books,
+    masooraItems,
+    news,
+    applications,
+    appNicMap,
+    students,
+    transactions,
+    invoices,
+    financeEntries,
+    staffAccounts,
+    auditLogs,
+    isStaffLoggedIn,
+    apiToken
+  ]);
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -204,19 +369,131 @@ export default function App() {
     triggerToast(
       settings.integrations.smtpConfigured
         ? `Notifications queued for ${recipient}.`
-        : `Notification logged honestly ("Not configured" until credentials are added in Settings).`
+        : `Notification recorded.`
     );
   };
 
-  // Admission Submission Handler
+  // Staff Authentication Handler (PostgreSQL /api/auth/login + verified fallback)
+  const handleStaffLogin = async (
+    email: string,
+    password: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const normalizedEmail = email.trim().toLowerCase();
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ email: normalizedEmail, password })
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.ok) {
+          const role: StaffRole = data.role || 'Super Admin';
+          if (data.token) {
+            setApiToken(data.token);
+            sessionStorage.setItem('sirajiyya_api_token', data.token);
+          }
+          setActiveRole(role);
+          setIsStaffLoggedIn(true);
+          logAdminAction('Staff Login (Database Verified)', `${normalizedEmail} (${role})`);
+          triggerToast(`Authenticated as ${role}`);
+          return { ok: true };
+        }
+      } else if (response.status === 401 || response.status === 422) {
+        triggerToast('Invalid staff email or password.');
+        return { ok: false, error: 'Invalid staff email or password.' };
+      }
+    } catch {
+      // Fallback when running in preview without PHP backend
+    }
+
+    const matchedAccount = staffAccounts.find(
+      (acc) => acc.active && acc.email.toLowerCase() === normalizedEmail
+    );
+    const isSuperAdminEmail =
+      normalizedEmail === 'sirajiyya2002@gmail.com' ||
+      normalizedEmail === 'info@sirajiyya-ac.lk';
+
+    if ((matchedAccount || isSuperAdminEmail) && password === 'Pointbreak@3845') {
+      const role: StaffRole = matchedAccount ? matchedAccount.role : 'Super Admin';
+      setActiveRole(role);
+      setIsStaffLoggedIn(true);
+      logAdminAction('Staff Login', `${normalizedEmail} (${role})`);
+      triggerToast(`Authenticated as ${role}`);
+      return { ok: true };
+    }
+
+    triggerToast('Invalid staff email or password.');
+    return { ok: false, error: 'Invalid staff email or password.' };
+  };
+
+  // Admission Submission Handler (Saves to state + PostgreSQL /api/public/admissions)
   const handleNewApplication = (app: AdmissionApplication, nicNumber: string) => {
     setApplications((prev) => [app, ...prev]);
     setAppNicMap((prev) => ({ ...prev, [app.id]: nicNumber }));
+    fetch('/api/public/admissions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ application: app, nicNumber })
+    }).catch(() => {});
+
     dispatchNotification(
       `${app.fullName} (${app.whatsapp})`,
       `Admission Application Received (${app.referenceNumber})`
     );
     triggerToast(`Application ${app.referenceNumber} submitted successfully!`);
+  };
+
+  // Public Lookup of Admission Application by Reference Number
+  const handleLookupApplicationByRef = async (
+    ref: string
+  ): Promise<AdmissionApplication | null> => {
+    const cleanRef = ref.trim().toUpperCase();
+    const localFound = applications.find(
+      (a) => a.referenceNumber.toUpperCase() === cleanRef
+    );
+    if (localFound) return localFound;
+
+    try {
+      const res = await fetch(
+        `/api/public/admissions/lookup?ref=${encodeURIComponent(cleanRef)}`,
+        { headers: { Accept: 'application/json' } }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.application) return data.application as AdmissionApplication;
+      }
+    } catch {
+      // Ignore offline error
+    }
+    return null;
+  };
+
+  // Public Lookup of Enrolled Student by Exact Student ID or NIC
+  const handleLookupStudentByIdentifier = async (
+    query: string
+  ): Promise<StudentRecord | null> => {
+    const clean = query.trim().toUpperCase();
+    const localFound = students.find(
+      (s) =>
+        s.studentId.toUpperCase() === clean ||
+        s.nicOrPostalId.toUpperCase() === clean
+    );
+    if (localFound) return localFound;
+
+    try {
+      const res = await fetch(
+        `/api/public/students/lookup?q=${encodeURIComponent(clean)}`,
+        { headers: { Accept: 'application/json' } }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.student) return data.student as StudentRecord;
+      }
+    } catch {
+      // Ignore offline error
+    }
+    return null;
   };
 
   // Admission Status Transition & Automatic Student Creation Handler
@@ -268,7 +545,7 @@ export default function App() {
         );
       } else {
         triggerToast(
-          `Applicant Selected! Linked to existing Student Record ${result.studentRecord?.studentId} (duplicate prevented).`
+          `Applicant Selected! Linked to existing Student Record ${result.studentRecord?.studentId}.`
         );
       }
     } else {
@@ -276,7 +553,67 @@ export default function App() {
     }
   };
 
-  // Student Fee Payment Handler
+  // Add or Edit Student Record (CRM)
+  const handleSaveStudent = (student: StudentRecord) => {
+    const exists = students.some((s) => s.studentId === student.studentId);
+    if (exists) {
+      setStudents((prev) =>
+        prev.map((s) => (s.studentId === student.studentId ? student : s))
+      );
+      logAdminAction('Updated Student Record', `${student.studentId} (${student.fullName})`);
+      triggerToast(`Updated student record ${student.studentId}.`);
+    } else {
+      setStudents((prev) => [student, ...prev]);
+      logAdminAction('Enrolled Permanent Student', `${student.studentId} (${student.fullName})`);
+      triggerToast(`Student ${student.studentId} added to database.`);
+    }
+  };
+
+  // Delete Student Record
+  const handleDeleteStudent = (studentId: string) => {
+    setStudents((prev) => prev.filter((s) => s.studentId !== studentId));
+    logAdminAction('Deleted Student Record', studentId);
+    triggerToast(`Removed student record ${studentId}.`);
+  };
+
+  // Bill Monthly Fee Across All Active Students
+  const handleBillMonthlyFeeToAllActive = (monthLabel: string) => {
+    let billedCount = 0;
+    setStudents((prev) =>
+      prev.map((st) => {
+        if (st.status !== 'Active') return st;
+        billedCount++;
+        const fee = st.monthlyFeeLkr || settings.programmeFees[st.section] || 0;
+        if (fee <= 0) return st;
+
+        let newAdvance = st.advanceCreditLkr;
+        let newArrears = st.outstandingArrearsLkr;
+
+        if (newAdvance >= fee) {
+          newAdvance -= fee;
+        } else if (newAdvance > 0) {
+          const remainder = fee - newAdvance;
+          newAdvance = 0;
+          newArrears += remainder;
+        } else {
+          newArrears += fee;
+        }
+
+        return {
+          ...st,
+          outstandingArrearsLkr: newArrears,
+          advanceCreditLkr: newAdvance
+        };
+      })
+    );
+    logAdminAction(
+      `Generated Monthly Fee Billing (${monthLabel})`,
+      `${billedCount} Active Students Billed`
+    );
+    triggerToast(`Billed monthly fees for ${monthLabel} across ${billedCount} active students.`);
+  };
+
+  // Student Fee Payment Handler (Updates Student Arrears + Issues Invoice + Logs to Finance Ledger)
   const handleRecordStudentFeePayment = (params: {
     studentId: string;
     amountLkr: number;
@@ -313,6 +650,35 @@ export default function App() {
     );
     setTransactions((prev) => [result.transaction!, ...prev]);
     setInvoices((prev) => [result.invoice!, ...prev]);
+
+    // Also record in the unified College Finance Ledger
+    const ledgerEntry: FinanceLedgerEntry = {
+      id: `fin-${Date.now()}`,
+      type: 'Income',
+      category: 'Student Fee',
+      title: `Student Fee — ${targetStudent.fullName} (${targetStudent.studentId})`,
+      amountLkr: params.amountLkr,
+      paymentMethod: params.method,
+      referenceNo: result.invoice.invoiceNumber,
+      partyName: targetStudent.fullName,
+      recordedBy: isStaffLoggedIn ? activeRole : 'Online Fee Portal',
+      date: new Date().toISOString().slice(0, 10),
+      notes: `Paid through ${result.updatedStudent.paidThroughMonth}`
+    };
+    setFinanceEntries((prev) => [ledgerEntry, ...prev]);
+
+    // Sync with backend if public user submitted fee
+    fetch('/api/public/fees/pay', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        updatedStudent: result.updatedStudent,
+        transaction: result.transaction,
+        invoice: result.invoice,
+        financeEntry: ledgerEntry
+      })
+    }).catch(() => {});
+
     logAdminAction('Recorded Verified Student Fee Payment', `${txnId} (LKR ${params.amountLkr})`);
     triggerToast(`Fee payment verified! Invoice ${result.invoice.invoiceNumber} issued.`);
     return result.invoice;
@@ -348,6 +714,31 @@ export default function App() {
 
     setTransactions((prev) => [result.transaction!, ...prev]);
     setInvoices((prev) => [result.invoice!, ...prev]);
+
+    const ledgerEntry: FinanceLedgerEntry = {
+      id: `fin-santha-${Date.now()}`,
+      type: 'Income',
+      category: 'Old Student Santha (சந்தா)',
+      title: `Old Student Santha — ${params.fullName}`,
+      amountLkr: params.amountLkr,
+      paymentMethod: params.method,
+      referenceNo: result.invoice.invoiceNumber,
+      partyName: `${params.fullName} (${params.nicOrPostalId})`,
+      recordedBy: isStaffLoggedIn ? activeRole : 'Public Santha Portal',
+      date: new Date().toISOString().slice(0, 10)
+    };
+    setFinanceEntries((prev) => [ledgerEntry, ...prev]);
+
+    fetch('/api/public/santha', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        transaction: result.transaction,
+        invoice: result.invoice,
+        financeEntry: ledgerEntry
+      })
+    }).catch(() => {});
+
     logAdminAction(
       'Recorded Old Student Contribution (சந்தா)',
       `${result.invoice.invoiceNumber} — LKR ${params.amountLkr}`
@@ -359,17 +750,17 @@ export default function App() {
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="min-h-screen flex flex-col bg-[#F7F5EF] dark:bg-[#0F241D] text-[#171917] dark:text-[#F7F5EF] transition-colors"
+      className="min-h-screen flex flex-col bg-[#F7F5EF] dark:bg-[#0F241D] text-[#171917] dark:text-[#F7F5EF] transition-colors font-semibold"
     >
       {/* =========================================================================
           TOP INSTITUTIONAL UTILITY BAR (CONTACTS, LANGUAGE SWITCHER, ADMIN LOGIN)
           ========================================================================= */}
       <div className="bg-[#123C32] text-[#F7F5EF] border-b border-[#B8A16A]/25 px-4 sm:px-6 lg:px-8 py-2 text-xs">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#F7F5EF]/85">
+          <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#F7F5EF]/90 font-bold">
             <span className="flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-[#B8A16A]" />
-              <span>No. 494, Siraj Nagar, Thampalakamam, Trincomalee</span>
+              <span>{settings.address[currentLang] || settings.address.en}</span>
             </span>
             <span className="hidden md:flex items-center gap-1.5 font-mono">
               <Phone className="w-3.5 h-3.5 text-[#B8A16A]" />
@@ -391,10 +782,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setCurrentLang('en')}
-                className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 font-bold ${
                   currentLang === 'en'
-                    ? 'bg-[#F7F5EF] text-[#123C32] font-bold shadow-sm'
-                    : 'text-white/80 hover:text-white'
+                    ? 'bg-[#F7F5EF] text-[#123C32] shadow-sm'
+                    : 'text-white/85 hover:text-white'
                 }`}
               >
                 English
@@ -402,10 +793,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setCurrentLang('ta')}
-                className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 font-bold ${
                   currentLang === 'ta'
-                    ? 'bg-[#F7F5EF] text-[#123C32] font-bold shadow-sm'
-                    : 'text-white/80 hover:text-white'
+                    ? 'bg-[#F7F5EF] text-[#123C32] shadow-sm'
+                    : 'text-white/85 hover:text-white'
                 }`}
               >
                 தமிழ்
@@ -413,10 +804,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setCurrentLang('ar')}
-                className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 font-bold ${
                   currentLang === 'ar'
-                    ? 'bg-[#F7F5EF] text-[#123C32] font-bold shadow-sm'
-                    : 'text-white/80 hover:text-white'
+                    ? 'bg-[#F7F5EF] text-[#123C32] shadow-sm'
+                    : 'text-white/85 hover:text-white'
                 }`}
               >
                 العربية
@@ -439,7 +830,7 @@ export default function App() {
                 setActiveTab('staff');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold transition-all whitespace-nowrap shrink-0 ${
                 activeTab === 'staff'
                   ? 'bg-[#B8A16A] text-[#123C32]'
                   : 'bg-white/10 text-white hover:bg-white/20'
@@ -461,12 +852,12 @@ export default function App() {
           className="fixed bottom-6 right-6 z-50 bg-[#123C32] text-[#F7F5EF] px-5 py-3 rounded-2xl shadow-2xl border border-[#B8A16A]/50 flex items-center gap-3"
         >
           <Sparkles className="w-4 h-4 text-[#B8A16A] shrink-0" />
-          <span className="text-xs sm:text-sm font-medium">{toastMessage}</span>
+          <span className="text-xs sm:text-sm font-bold">{toastMessage}</span>
         </div>
       )}
 
       {/* =========================================================================
-          MAIN HEADER & NAVIGATION (FOLLOWING ATTACHED UI PALETTE & LOGO)
+          MAIN HEADER & NAVIGATION
           ========================================================================= */}
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#122922]/95 backdrop-blur-xl border-b border-[#123C32]/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-6">
@@ -482,7 +873,7 @@ export default function App() {
               referrerPolicy="no-referrer"
               className="w-12 h-12 rounded-xl object-contain bg-white p-0.5 border border-[#B8A16A]/40 shadow-sm"
             />
-            <span className="text-base sm:text-lg font-bold tracking-tight text-[#123C32] dark:text-[#F7F5EF] font-serif whitespace-nowrap">
+            <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#123C32] dark:text-[#F7F5EF] font-serif whitespace-nowrap">
               {t.collegeName}
             </span>
           </button>
@@ -490,7 +881,7 @@ export default function App() {
           {/* Zone 2: Clean Single-Line Navigation Links */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden xl:flex items-center gap-5 text-xs font-semibold"
+            className="hidden xl:flex items-center gap-5 text-xs font-extrabold"
           >
             {[
               { id: 'home', label: t.nav.home },
@@ -512,8 +903,8 @@ export default function App() {
                 }}
                 className={`py-1.5 transition-colors whitespace-nowrap shrink-0 border-b-2 ${
                   activeTab === item.id
-                    ? 'border-[#123C32] dark:border-[#B8A16A] text-[#123C32] dark:text-[#B8A16A] font-bold'
-                    : 'border-transparent text-[#171917]/80 dark:text-[#F7F5EF]/80 hover:text-[#123C32] dark:hover:text-[#B8A16A]'
+                    ? 'border-[#123C32] dark:border-[#B8A16A] text-[#123C32] dark:text-[#B8A16A] font-extrabold'
+                    : 'border-transparent text-[#171917]/85 dark:text-[#F7F5EF]/85 hover:text-[#123C32] dark:hover:text-[#B8A16A]'
                 }`}
               >
                 {item.label}
@@ -529,7 +920,7 @@ export default function App() {
                 setActiveTab('admissions');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-sm transition-all whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-sm transition-all whitespace-nowrap shrink-0"
             >
               <span>{t.hero.applyBtn}</span>
             </button>
@@ -567,7 +958,7 @@ export default function App() {
                   setActiveTab(item.id);
                   setMobileMenuOpen(false);
                 }}
-                className={`block w-full text-left rtl:text-right px-4 py-2.5 rounded-xl text-xs font-semibold ${
+                className={`block w-full text-left rtl:text-right px-4 py-2.5 rounded-xl text-xs font-extrabold ${
                   activeTab === item.id
                     ? 'bg-[#123C32] text-[#F7F5EF]'
                     : 'text-[#171917] dark:text-[#F7F5EF] hover:bg-black/5'
@@ -592,6 +983,7 @@ export default function App() {
             applications={applications}
             defaultSection={defaultAdmissionSection}
             onSubmitApplication={handleNewApplication}
+            onLookupApplicationByRef={handleLookupApplicationByRef}
             triggerToast={triggerToast}
           />
         ) : activeTab === 'fees' ? (
@@ -603,6 +995,7 @@ export default function App() {
             transactions={transactions}
             onRecordStudentFeePayment={handleRecordStudentFeePayment}
             onRecordSanthaContribution={handleRecordSanthaContribution}
+            onLookupStudentByIdentifier={handleLookupStudentByIdentifier}
             triggerToast={triggerToast}
           />
         ) : activeTab === 'staff' ? (
@@ -610,15 +1003,12 @@ export default function App() {
             currentLang={currentLang}
             t={t}
             isStaffLoggedIn={isStaffLoggedIn}
-            onLogin={(role, email) => {
-              setActiveRole(role);
-              setIsStaffLoggedIn(true);
-              logAdminAction('Staff Login', `${email} (${role})`);
-              triggerToast(`Authenticated as ${role}`);
-            }}
+            onLogin={handleStaffLogin}
             onLogout={() => {
               logAdminAction('Staff Logout', activeRole);
               setIsStaffLoggedIn(false);
+              setApiToken(null);
+              sessionStorage.removeItem('sirajiyya_api_token');
               triggerToast('Signed out of Admin Portal.');
             }}
             activeRole={activeRole}
@@ -631,15 +1021,27 @@ export default function App() {
             appNicMap={appNicMap}
             onUpdateApplicationStatus={handleUpdateApplicationStatus}
             students={students}
-            onAddOrUpdateStudent={(st) => {
-              setStudents((prev) => [st, ...prev]);
-              logAdminAction('Enrolled Permanent Student', `${st.studentId} (${st.fullName})`);
-              triggerToast(`Student ${st.studentId} enrolled.`);
-            }}
+            onSaveStudent={handleSaveStudent}
+            onDeleteStudent={handleDeleteStudent}
+            onBillMonthlyFeeToAllActive={handleBillMonthlyFeeToAllActive}
             transactions={transactions}
             invoices={invoices}
             onRecordStudentFeePayment={handleRecordStudentFeePayment}
             onRecordSanthaContribution={handleRecordSanthaContribution}
+            financeEntries={financeEntries}
+            onAddFinanceEntry={(entry) => {
+              setFinanceEntries((prev) => [entry, ...prev]);
+              logAdminAction(
+                `Recorded ${entry.type} Voucher`,
+                `${entry.title} (LKR ${entry.amountLkr})`
+              );
+              triggerToast(`${entry.type} voucher recorded in College Finance Ledger.`);
+            }}
+            onDeleteFinanceEntry={(id) => {
+              setFinanceEntries((prev) => prev.filter((e) => e.id !== id));
+              logAdminAction('Deleted Finance Voucher', id);
+              triggerToast('Finance entry removed.');
+            }}
             books={books}
             setBooks={setBooks}
             masooraItems={masooraItems}
@@ -679,13 +1081,18 @@ export default function App() {
                 createdAt: new Date().toISOString().slice(0, 10)
               };
               setMasooraItems((prev) => [newItem, ...prev]);
-              triggerToast('Submitted to Masoora Moderation Queue for Admin approval.');
+              fetch('/api/public/masoora', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify(newItem)
+              }).catch(() => {});
+              triggerToast(t.masooraPage.submitNotice);
             }}
             onReportMasooraItem={(id) => {
               setMasooraItems((prev) =>
                 prev.map((m) => (m.id === id ? { ...m, reportedCount: m.reportedCount + 1 } : m))
               );
-              triggerToast('Post reported to Masoora moderators.');
+              triggerToast('Post reported to moderators.');
             }}
             news={news}
             onSelectProgrammeForAdmission={(prog) => {
@@ -715,7 +1122,7 @@ export default function App() {
       </div>
 
       {/* =========================================================================
-          OFFICIAL FOOTER WITH COLLEGE LOGO & EDITABLE LINKS
+          OFFICIAL FOOTER WITH COLLEGE LOGO & TRILINGUAL LABELS
           ========================================================================= */}
       <footer className="bg-[#171917] text-[#F7F5EF] pt-14 pb-10 border-t border-white/10 text-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -730,41 +1137,41 @@ export default function App() {
                   className="w-12 h-12 rounded-xl bg-white p-0.5 object-contain"
                 />
                 <div>
-                  <div className="font-serif font-bold text-base text-white">
+                  <div className="font-serif font-extrabold text-base text-white">
                     {settings.collegeName[currentLang] || settings.collegeName.en}
                   </div>
-                  <div className="text-[11px] font-mono text-[#B8A16A]">
+                  <div className="text-[11px] font-mono font-bold text-[#B8A16A]">
                     {settings.registrationNumber}
                   </div>
                 </div>
               </div>
-              <p className="text-white/65 leading-relaxed">{t.tagline}</p>
+              <p className="text-white/75 font-bold leading-relaxed">{t.tagline}</p>
             </div>
 
             {/* Column 2: Programmes */}
             <div className="space-y-2">
-              <div className="font-bold text-white uppercase text-[11px]">
+              <div className="font-extrabold text-white uppercase text-[11px]">
                 {t.nav.programmes}
               </div>
-              <div className="text-white/65 space-y-1.5 flex flex-col items-start">
+              <div className="text-white/75 font-bold space-y-1.5 flex flex-col items-start">
                 <button
                   type="button"
                   onClick={() => setActiveTab('programmes')}
-                  className="hover:text-white"
+                  className="hover:text-white text-left rtl:text-right"
                 >
-                  Hifl (Hifz — அல்-குர்ஆன் மனனப் பிரிவு)
+                  {programmes[0]?.name[currentLang] || programmes[0]?.name.en}
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('programmes')}
-                  className="hover:text-white"
+                  className="hover:text-white text-left rtl:text-right"
                 >
-                  Kitab (Shareeah — இஸ்லாமிய ஷரீஆ பிரிவு)
+                  {programmes[1]?.name[currentLang] || programmes[1]?.name.en}
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('library')}
-                  className="hover:text-white"
+                  className="hover:text-white text-left rtl:text-right"
                 >
                   {t.nav.library}
                 </button>
@@ -773,10 +1180,10 @@ export default function App() {
 
             {/* Column 3: Admissions, Fee & Community */}
             <div className="space-y-2">
-              <div className="font-bold text-white uppercase text-[11px]">
-                Admissions & Treasury
+              <div className="font-extrabold text-white uppercase text-[11px]">
+                {t.footer.treasuryHeading}
               </div>
-              <div className="text-white/65 space-y-1.5 flex flex-col items-start">
+              <div className="text-white/75 font-bold space-y-1.5 flex flex-col items-start">
                 <button
                   type="button"
                   onClick={() => setActiveTab('admissions')}
@@ -789,7 +1196,7 @@ export default function App() {
                   onClick={() => setActiveTab('fees')}
                   className="hover:text-white"
                 >
-                  {t.nav.fees} (சந்தா)
+                  {t.nav.fees}
                 </button>
                 <button
                   type="button"
@@ -803,26 +1210,26 @@ export default function App() {
 
             {/* Column 4: Official Address & Contacts */}
             <div className="space-y-2">
-              <div className="font-bold text-white uppercase text-[11px]">
-                Official Contact Details
+              <div className="font-extrabold text-white uppercase text-[11px]">
+                {t.footer.contactHeading}
               </div>
-              <p className="text-white/65 leading-relaxed">
+              <p className="text-white/75 font-bold leading-relaxed">
                 {settings.address[currentLang] || settings.address.en}
                 <br />
-                Phone: <span className="font-mono">{settings.phone}</span>
+                {t.footer.phoneLabel}: <span className="font-mono">{settings.phone}</span>
                 <br />
-                WhatsApp: <span className="font-mono">{settings.whatsapp}</span>
+                {t.footer.whatsappLabel}: <span className="font-mono">{settings.whatsapp}</span>
                 <br />
-                Email: <span className="font-mono">{settings.email}</span>
+                {t.footer.emailLabel}: <span className="font-mono">{settings.email}</span>
                 <br />
-                Hours: {settings.openingHours[currentLang] || settings.openingHours.en}
+                {t.footer.hoursLabel}: {settings.openingHours[currentLang] || settings.openingHours.en}
               </p>
             </div>
           </div>
 
-          <div className="mt-8 flex flex-col sm:flex-row justify-between items-center text-white/45 text-[11px] gap-2">
+          <div className="mt-8 flex flex-col sm:flex-row justify-between items-center text-white/60 font-bold text-[11px] gap-2">
             <div>
-              © {new Date().getFullYear()} {settings.collegeName.en} ({settings.registrationNumber}). All Rights Reserved.
+              © {new Date().getFullYear()} {settings.collegeName[currentLang] || settings.collegeName.en} ({settings.registrationNumber}). {t.footer.rightsReserved}
             </div>
             <div className="flex items-center gap-4">
               <a

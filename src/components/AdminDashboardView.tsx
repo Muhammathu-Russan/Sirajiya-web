@@ -3,23 +3,16 @@ import {
   Lock,
   ShieldCheck,
   LogOut,
-  Search,
   Download,
-  Plus,
   Trash2,
-  CheckCircle2,
-  FileText,
-  Calendar,
-  Users,
-  CreditCard,
-  BookOpen,
-  MessageCircle,
-  Globe,
-  Settings,
-  Server,
   Eye,
-  AlertCircle,
-  Send
+  Send,
+  Server,
+  Edit3,
+  PlusCircle,
+  TrendingUp,
+  TrendingDown,
+  Wallet
 } from 'lucide-react';
 import {
   canRolePerformAction,
@@ -40,7 +33,8 @@ import type {
   NewsArticle,
   StaffAccount,
   AuditLogEntry,
-  NotificationLogEntry
+  NotificationLogEntry,
+  FinanceLedgerEntry
 } from '../data/initialTranslationsAndData';
 import { SERVER_DEPLOYMENT_ARTIFACTS } from '../data/serverDeploymentDocs';
 import { InvoiceCard } from './InvoiceModal';
@@ -49,7 +43,7 @@ interface AdminDashboardViewProps {
   currentLang: LanguageCode;
   t: Record<string, any>;
   isStaffLoggedIn: boolean;
-  onLogin: (role: StaffRole, email: string) => void;
+  onLogin: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   onLogout: () => void;
   activeRole: StaffRole;
   setActiveRole: (role: StaffRole) => void;
@@ -67,9 +61,14 @@ interface AdminDashboardViewProps {
     interviewTime?: string
   ) => void;
   students: StudentRecord[];
-  onAddOrUpdateStudent: (student: StudentRecord) => void;
+  onSaveStudent: (student: StudentRecord) => void;
+  onDeleteStudent: (studentId: string) => void;
+  onBillMonthlyFeeToAllActive: (billingMonth: string) => void;
   transactions: PaymentTransaction[];
   invoices: InvoiceRecord[];
+  financeEntries: FinanceLedgerEntry[];
+  onAddFinanceEntry: (entry: FinanceLedgerEntry) => void;
+  onDeleteFinanceEntry: (id: string) => void;
   onRecordStudentFeePayment: (params: {
     studentId: string;
     amountLkr: number;
@@ -115,20 +114,20 @@ type AdminModuleId =
   | 'settings';
 
 const ADMIN_MODULES: { id: AdminModuleId; number: number; label: string }[] = [
-  { id: 'overview', number: 1, label: '1. Overview' },
-  { id: 'admissions', number: 2, label: '2. Admissions' },
-  { id: 'interviews', number: 3, label: '3. Interviews' },
-  { id: 'students', number: 4, label: '4. Students' },
-  { id: 'fees', number: 5, label: '5. Fees' },
-  { id: 'payments', number: 6, label: '6. Payment Transactions' },
-  { id: 'invoices', number: 7, label: '7. Invoices' },
-  { id: 'library', number: 8, label: '8. Library' },
+  { id: 'overview', number: 1, label: '1. Overview & Summary' },
+  { id: 'admissions', number: 2, label: '2. Admissions Workflow' },
+  { id: 'interviews', number: 3, label: '3. Interviews & Notices' },
+  { id: 'students', number: 4, label: '4. Student Records (CRM)' },
+  { id: 'fees', number: 5, label: '5. Student Fees & Arrears' },
+  { id: 'payments', number: 6, label: '6. Finance, Income & Expenses' },
+  { id: 'invoices', number: 7, label: '7. Official Invoices' },
+  { id: 'library', number: 8, label: '8. Digital Library' },
   { id: 'masoora', number: 9, label: '9. Masoora Moderation' },
   { id: 'news', number: 10, label: '10. News & Events' },
   { id: 'cms', number: 11, label: '11. Website Content (CMS)' },
   { id: 'translations', number: 12, label: '12. Languages & Translations' },
   { id: 'staff', number: 13, label: '13. Staff & Roles (RBAC)' },
-  { id: 'settings', number: 14, label: '14. Settings, Logs & Server' }
+  { id: 'settings', number: 14, label: '14. Settings & Server' }
 ];
 
 const ALL_ROLES: StaffRole[] = [
@@ -150,17 +149,19 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
     setActiveRole,
     settings,
     setSettings,
-    programmes,
-    setProgrammes,
     applications,
     appNicMap,
     onUpdateApplicationStatus,
     students,
-    onAddOrUpdateStudent,
+    onSaveStudent,
+    onDeleteStudent,
+    onBillMonthlyFeeToAllActive,
     transactions,
     invoices,
+    financeEntries,
+    onAddFinanceEntry,
+    onDeleteFinanceEntry,
     onRecordStudentFeePayment,
-    onRecordSanthaContribution,
     books,
     setBooks,
     masooraItems,
@@ -179,10 +180,10 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
   } = props;
 
   const [activeModule, setActiveModule] = useState<AdminModuleId>('overview');
-  const [loginEmail, setLoginEmail] = useState('sirajiyya2002@gmail.com');
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [loginRole, setLoginRole] = useState<StaffRole>('Super Admin');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
 
   // Modal / Selection states
   const [selectedApp, setSelectedApp] = useState<AdmissionApplication | null>(null);
@@ -192,18 +193,43 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
   const [viewingPrivateDoc, setViewingPrivateDoc] = useState<string | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(null);
 
-  // Add Student State
+  // Student Management State (Add / Edit / Search / Filter)
+  const [studentSearch, setStudentSearch] = useState('');
+  const [studentSectionFilter, setStudentSectionFilter] = useState<'ALL' | ProgrammeCode>('ALL');
+  const [studentArrearsFilter, setStudentArrearsFilter] = useState<'ALL' | 'ARREARS' | 'CLEAR'>('ALL');
+  const [editingStudent, setEditingStudent] = useState<StudentRecord | null>(null);
+
+  const [newStId, setNewStId] = useState('');
   const [newStName, setNewStName] = useState('');
   const [newStNic, setNewStNic] = useState('');
   const [newStDob, setNewStDob] = useState('2010-06-15');
+  const [newStAddress, setNewStAddress] = useState('Thampalakamam, Trincomalee');
   const [newStProg, setNewStProg] = useState<ProgrammeCode>('Hifl');
   const [newStGuardian, setNewStGuardian] = useState('');
-  const [newStPhone, setNewStPhone] = useState('075 888 8127');
+  const [newStRel, setNewStRel] = useState('Father');
+  const [newStProf, setNewStProf] = useState('');
+  const [newStPhone, setNewStPhone] = useState('');
+  const [newStWhatsapp, setNewStWhatsapp] = useState('');
+  const [newStFee, setNewStFee] = useState('4500');
+  const [newStOpeningDue, setNewStOpeningDue] = useState('0');
+  const [newStPaidMonth, setNewStPaidMonth] = useState('2026-11');
 
-  // Admin Fee Recording State
+  // Admin Fee Recording & Billing State
   const [feeStudentId, setFeeStudentId] = useState('');
   const [feeAmount, setFeeAmount] = useState('4500');
   const [feeMethod, setFeeMethod] = useState<PaymentTransaction['method']>('Manual Cash Receipt');
+  const [billingMonthInput, setBillingMonthInput] = useState('2026-11');
+
+  // Finance Ledger (Income & Expense) State
+  const [finFilter, setFinFilter] = useState<'ALL' | 'income' | 'expense'>('ALL');
+  const [finDate, setFinDate] = useState(new Date().toISOString().slice(0, 10));
+  const [finType, setFinType] = useState<'income' | 'expense'>('expense');
+  const [finCategory, setFinCategory] = useState<FinanceLedgerEntry['category']>('Food & Hostel Dining');
+  const [finTitle, setFinTitle] = useState('');
+  const [finParty, setFinParty] = useState('');
+  const [finRef, setFinRef] = useState('');
+  const [finMethod, setFinMethod] = useState('Cash Voucher');
+  const [finAmount, setFinAmount] = useState('');
 
   // Library Add Book State
   const [bookTitleEn, setBookTitleEn] = useState('');
@@ -247,8 +273,8 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
   if (!isStaffLoggedIn) {
     return (
-      <div className="max-w-md mx-auto px-4 py-14">
-        <div className="bg-white dark:bg-[#152E26] rounded-3xl p-8 sm:p-10 shadow-xl border border-[#123C32]/15 text-center space-y-6">
+      <div className="max-w-md mx-auto px-4 py-16">
+        <div className="bg-white dark:bg-[#152E26] rounded-3xl p-8 sm:p-10 shadow-2xl border-2 border-[#123C32]/20 text-center space-y-6">
           <img
             src="/assets/aistudio/logo_501c7ab4.png"
             alt="Sirajiyya Arabic College Logo"
@@ -256,74 +282,75 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
             className="w-20 h-20 object-contain mx-auto"
           />
           <div>
-            <div className="text-xs font-mono text-[#B8A16A] font-bold">
+            <div className="text-xs font-mono text-[#B8A16A] font-extrabold">
               {settings.registrationNumber}
             </div>
-            <h1 className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
-              Staff & Governance Authentication
+            <h1 className="text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
+              Staff & Administration Login
             </h1>
-            <p className="text-xs text-black/60 dark:text-white/60 mt-1">
-              Role-Based Administration Portal (Super Admin, Admin, Admission Officer, Accountant, Librarian, Moderator)
+            <p className="text-xs font-bold text-[#171917]/75 dark:text-white/75 mt-1">
+              Authorised College Personnel Only
             </p>
           </div>
 
-          {/* Quick Role Sign-In Buttons */}
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            {ALL_ROLES.map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => onLogin(r, `${r.toLowerCase().replace(/\s+/g, '.')}@sirajiyya-ac.lk`)}
-                className="py-2.5 px-3 rounded-xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-semibold shadow-sm transition-colors"
-              >
-                Login: {r}
-              </button>
-            ))}
-          </div>
+          {loginError && (
+            <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-extrabold">
+              {loginError}
+            </div>
+          )}
 
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              onLogin(loginRole, loginEmail || 'sirajiyya2002@gmail.com');
+              setLoginError('');
+              setLoginBusy(true);
+              try {
+                const res = await onLogin(loginEmail.trim(), loginPassword);
+                if (!res.ok) {
+                  setLoginError(res.error || 'Invalid email or password.');
+                }
+              } finally {
+                setLoginBusy(false);
+              }
             }}
-            className="space-y-3 text-left rtl:text-right text-xs border-t border-black/10 pt-4"
+            className="space-y-4 text-left rtl:text-right text-xs sm:text-sm"
           >
             <div>
-              <label className="block font-semibold mb-1">Staff Email</label>
+              <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                Official Staff Email *
+              </label>
               <input
                 type="email"
+                required
+                autoComplete="username"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 font-mono bg-[#F7F5EF]/40 dark:bg-black/20"
+                placeholder="email@sirajiyya-ac.lk"
+                className="w-full px-4 py-3 rounded-xl border border-black/25 font-mono font-bold bg-[#F7F5EF]/60 dark:bg-black/20"
               />
             </div>
+
             <div>
-              <label className="block font-semibold mb-1">Role</label>
-              <select
-                value={loginRole}
-                onChange={(e) => setLoginRole(e.target.value as StaffRole)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-white dark:bg-[#152E26]"
-              >
-                {ALL_ROLES.map((r) => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-semibold mb-1">Password</label>
+              <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                Password *
+              </label>
               <input
                 type="password"
+                required
+                autoComplete="current-password"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-black/20 bg-[#F7F5EF]/40 dark:bg-black/20"
+                className="w-full px-4 py-3 rounded-xl border border-black/25 font-bold bg-[#F7F5EF]/60 dark:bg-black/20"
               />
             </div>
+
             <button
               type="submit"
-              className="w-full py-3 rounded-full bg-black text-white font-bold shadow"
+              disabled={loginBusy}
+              className="w-full py-3.5 rounded-full bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold shadow-lg transition-colors"
             >
-              Sign In to Admin Dashboard
+              {loginBusy ? 'Verifying Credentials...' : 'Sign In to Administration Portal'}
             </button>
           </form>
         </div>
@@ -335,18 +362,49 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
     canRolePerformAction(activeRole, m.id)
   );
 
+  // Financial Calculations
   const totalFeesCollected = transactions
     .filter((tx) => tx.type === 'student_fee')
     .reduce((acc, tx) => acc + tx.amountLkr, 0);
   const totalSanthaCollected = transactions
     .filter((tx) => tx.type === 'old_student_santha')
     .reduce((acc, tx) => acc + tx.amountLkr, 0);
+  const totalOtherIncome = financeEntries
+    .filter((e) => e.entryType === 'income')
+    .reduce((acc, e) => acc + e.amountLkr, 0);
+  const totalExpenses = financeEntries
+    .filter((e) => e.entryType === 'expense')
+    .reduce((acc, e) => acc + e.amountLkr, 0);
+  const totalGrossIncome = totalFeesCollected + totalSanthaCollected + totalOtherIncome;
+  const netTreasuryBalance = totalGrossIncome - totalExpenses;
   const totalOutstanding = students.reduce((acc, s) => acc + s.outstandingBalanceLkr, 0);
+  const totalAdvanceCredit = students.reduce((acc, s) => acc + s.advanceCreditLkr, 0);
+
+  // Filtered Students
+  const filteredStudents = students.filter((st) => {
+    if (studentSectionFilter !== 'ALL' && st.programme !== studentSectionFilter) return false;
+    if (studentArrearsFilter === 'ARREARS' && st.outstandingBalanceLkr <= 0) return false;
+    if (studentArrearsFilter === 'CLEAR' && st.outstandingBalanceLkr > 0) return false;
+    const q = studentSearch.toLowerCase().trim();
+    if (!q) return true;
+    return (
+      st.studentId.toLowerCase().includes(q) ||
+      st.fullName.toLowerCase().includes(q) ||
+      st.nicOrPostalId.toLowerCase().includes(q) ||
+      st.telephone.toLowerCase().includes(q)
+    );
+  });
+
+  // Filtered Finance Ledger
+  const filteredFinanceEntries = financeEntries.filter((fe) => {
+    if (finFilter === 'ALL') return true;
+    return fe.entryType === finFilter;
+  });
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       {/* Top Admin Status Bar */}
-      <div className="bg-white dark:bg-[#152E26] p-5 rounded-3xl border border-[#123C32]/15 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+      <div className="bg-white dark:bg-[#152E26] p-5 rounded-3xl border-2 border-[#123C32]/15 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
         <div className="flex items-center gap-3.5">
           <img
             src="/assets/aistudio/logo_501c7ab4.png"
@@ -355,18 +413,18 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
             className="w-12 h-12 object-contain"
           />
           <div>
-            <div className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-400 font-bold">
+            <div className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-400 font-extrabold">
               <ShieldCheck className="w-4 h-4" />
               <span>Authenticated Role: {activeRole}</span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-              Sirajiyya Arabic College — Administration & CMS (14 Modules)
+            <h1 className="text-xl sm:text-2xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+              Sirajiyya Arabic College — Administration & Finance System
             </h1>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <label className="font-semibold text-black/60 dark:text-white/60">Switch Role:</label>
+          <label className="font-extrabold text-[#171917] dark:text-white/80">Role View:</label>
           <select
             value={activeRole}
             onChange={(e) => {
@@ -376,7 +434,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
               triggerToast(`Switched active RBAC role to ${nextRole}`);
             }}
             aria-label="Switch active staff role"
-            className="px-3 py-1.5 rounded-xl border border-black/20 bg-[#F7F5EF] dark:bg-black/30 font-bold text-[#123C32] dark:text-[#B8A16A]"
+            className="px-3 py-1.5 rounded-xl border border-black/25 bg-[#F7F5EF] dark:bg-black/30 font-extrabold text-[#123C32] dark:text-[#B8A16A]"
           >
             {ALL_ROLES.map((r) => (
               <option key={r} value={r}>{r}</option>
@@ -386,7 +444,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
           <button
             type="button"
             onClick={onLogout}
-            className="px-3.5 py-1.5 rounded-xl bg-red-50 text-red-700 border border-red-200 font-bold flex items-center gap-1.5 hover:bg-red-100"
+            className="px-3.5 py-1.5 rounded-xl bg-red-50 text-red-800 border border-red-200 font-extrabold flex items-center gap-1.5 hover:bg-red-100"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
@@ -397,9 +455,9 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
       {/* Layout Grid: Left 14-Module Sidebar + Right Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         {/* Sidebar Navigation */}
-        <aside className="bg-white dark:bg-[#152E26] p-4 rounded-3xl border border-[#123C32]/15 h-fit space-y-1">
-          <div className="px-3 py-2 text-[11px] font-mono uppercase text-black/45 dark:text-white/45 font-bold">
-            Permitted Modules ({permittedModules.length}/14)
+        <aside className="bg-white dark:bg-[#152E26] p-4 rounded-3xl border-2 border-[#123C32]/15 h-fit space-y-1">
+          <div className="px-3 py-2 text-[11px] font-mono uppercase text-[#123C32] dark:text-[#B8A16A] font-extrabold">
+            Modules ({permittedModules.length}/14)
           </div>
           {ADMIN_MODULES.map((mod) => {
             const allowed = canRolePerformAction(activeRole, mod.id);
@@ -409,7 +467,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                 type="button"
                 disabled={!allowed}
                 onClick={() => setActiveModule(mod.id)}
-                className={`w-full text-left rtl:text-right px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-between ${
+                className={`w-full text-left rtl:text-right px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-between ${
                   activeModule === mod.id
                     ? 'bg-[#123C32] text-[#F7F5EF] shadow-sm'
                     : allowed
@@ -430,73 +488,77 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
           {activeModule === 'overview' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="p-5 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10">
-                  <div className="text-xs text-black/55 dark:text-white/55 font-semibold">
-                    Admission Applications
-                  </div>
-                  <div className="text-2xl font-mono font-bold text-[#123C32] dark:text-[#F7F5EF] mt-1">
-                    {applications.length} Total
-                  </div>
-                  <div className="text-[11px] text-black/50 dark:text-white/50 mt-1">
-                    Intake Status: <strong>{settings.intakeOpen ? 'OPEN' : 'CLOSED'}</strong>
-                  </div>
-                </div>
-
-                <div className="p-5 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10">
-                  <div className="text-xs text-black/55 dark:text-white/55 font-semibold">
+                <div className="p-5 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15">
+                  <div className="text-xs text-[#171917]/75 dark:text-white/75 font-extrabold">
                     Enrolled Students (Hifl & Kitab)
                   </div>
-                  <div className="text-2xl font-mono font-bold text-[#123C32] dark:text-[#F7F5EF] mt-1">
-                    {students.length} Active
+                  <div className="text-2xl font-mono font-extrabold text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                    {students.length} Students
                   </div>
-                  <div className="text-[11px] text-black/50 dark:text-white/50 mt-1">
-                    Auto-created on interview selection
+                  <div className="text-xs font-bold text-[#123C32] dark:text-[#B8A16A] mt-1">
+                    Hifl: {students.filter((s) => s.programme === 'Hifl').length} • Kitab: {students.filter((s) => s.programme === 'Shareeah').length}
                   </div>
                 </div>
 
-                <div className="p-5 bg-white dark:bg-[#152E26] rounded-3xl border border-black/10">
-                  <div className="text-xs text-black/55 dark:text-white/55 font-semibold">
-                    Student Fees & Santha Collected
+                <div className="p-5 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15">
+                  <div className="text-xs text-[#171917]/75 dark:text-white/75 font-extrabold">
+                    Total Gross Income (Fees + Santha + Donations)
                   </div>
-                  <div className="text-2xl font-mono font-bold text-emerald-800 dark:text-emerald-400 mt-1">
-                    LKR {(totalFeesCollected + totalSanthaCollected).toLocaleString()}
+                  <div className="text-2xl font-mono font-extrabold text-emerald-800 dark:text-emerald-400 mt-1">
+                    LKR {totalGrossIncome.toLocaleString()}
                   </div>
-                  <div className="text-[11px] text-black/50 dark:text-white/50 mt-1">
-                    Outstanding Dues: LKR {totalOutstanding.toLocaleString()}
+                  <div className="text-xs font-bold text-[#171917]/70 dark:text-white/70 mt-1">
+                    Fees: LKR {totalFeesCollected.toLocaleString()} • Santha: LKR {totalSanthaCollected.toLocaleString()}
+                  </div>
+                </div>
+
+                <div className="p-5 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15">
+                  <div className="text-xs text-[#171917]/75 dark:text-white/75 font-extrabold">
+                    Net Treasury Balance & Student Arrears
+                  </div>
+                  <div className="text-2xl font-mono font-extrabold text-[#123C32] dark:text-[#B8A16A] mt-1">
+                    LKR {netTreasuryBalance.toLocaleString()}
+                  </div>
+                  <div className="text-xs font-bold text-amber-800 dark:text-amber-400 mt-1">
+                    Student Arrears Due: LKR {totalOutstanding.toLocaleString()}
                   </div>
                 </div>
               </div>
 
-              {/* Honest Integration & Notification Status Card */}
-              <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border border-[#123C32]/15 space-y-4">
-                <h2 className="text-base font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                  Notification & Payment Gateway Driver Status (Honest Telemetry)
+              {/* Quick Actions Strip */}
+              <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 space-y-4">
+                <h2 className="text-base font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  Quick Management Shortcuts
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                  <div className="p-3.5 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 border border-black/5">
-                    <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">Email (SMTP)</div>
-                    <div className="font-mono text-[11px] mt-1 text-amber-800 dark:text-amber-400">
-                      {settings.integrations.smtpConfigured ? 'Configured' : 'Not configured'}
-                    </div>
-                  </div>
-                  <div className="p-3.5 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 border border-black/5">
-                    <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">SMS Gateway</div>
-                    <div className="font-mono text-[11px] mt-1 text-amber-800 dark:text-amber-400">
-                      {settings.integrations.smsGatewayConfigured ? 'Configured' : 'Not configured'}
-                    </div>
-                  </div>
-                  <div className="p-3.5 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 border border-black/5">
-                    <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">WhatsApp Cloud API</div>
-                    <div className="font-mono text-[11px] mt-1 text-amber-800 dark:text-amber-400">
-                      {settings.integrations.whatsappApiConfigured ? 'Configured' : 'Not configured'}
-                    </div>
-                  </div>
-                  <div className="p-3.5 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 border border-black/5">
-                    <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">Stripe Webhook</div>
-                    <div className="font-mono text-[11px] mt-1 text-amber-800 dark:text-amber-400">
-                      {settings.integrations.stripeConfigured ? 'Configured' : 'Not configured (Manual Active)'}
-                    </div>
-                  </div>
+                <div className="flex flex-wrap gap-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule('students')}
+                    className="px-4 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
+                  >
+                    Manage Student Records ({students.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule('fees')}
+                    className="px-4 py-2.5 rounded-xl bg-[#1B4D3E] text-[#F7F5EF] font-extrabold"
+                  >
+                    Record Student Fee / Monthly Billing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule('payments')}
+                    className="px-4 py-2.5 rounded-xl bg-[#B8A16A] text-[#123C32] font-extrabold"
+                  >
+                    College Income & Expense Ledger
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule('admissions')}
+                    className="px-4 py-2.5 rounded-xl border-2 border-[#123C32]/25 font-extrabold text-[#123C32] dark:text-[#F7F5EF]"
+                  >
+                    Admission Applications ({applications.length})
+                  </button>
                 </div>
               </div>
             </div>
@@ -504,14 +566,14 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
           {/* MODULE 2: ADMISSIONS WORKFLOW */}
           {activeModule === 'admissions' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-5">
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-5">
               <div className="flex flex-wrap justify-between items-center gap-3">
                 <div>
-                  <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                     2. Admissions Workflow & Auto-Student Creation
                   </h2>
-                  <p className="text-xs text-black/60 dark:text-white/60">
-                    Workflow: New application → Under review → Interview scheduled → Interviewed → Selected / Not selected / Waitlisted. Marking an applicant "Selected" automatically creates a permanent Student record.
+                  <p className="text-xs font-bold text-[#171917]/75 dark:text-white/75">
+                    New application → Under review → Interview scheduled → Interviewed → Selected / Not selected / Waitlisted.
                   </p>
                 </div>
                 <button
@@ -521,7 +583,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     logAdminAction('Toggled Admissions Intake', !settings.intakeOpen ? 'OPEN' : 'CLOSED');
                     triggerToast(`Admissions Intake is now ${!settings.intakeOpen ? 'OPEN' : 'CLOSED'}`);
                   }}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold ${
+                  className={`px-4 py-2.5 rounded-xl text-xs font-extrabold ${
                     settings.intakeOpen
                       ? 'bg-emerald-800 text-white'
                       : 'bg-amber-800 text-white'
@@ -532,13 +594,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
               </div>
 
               {applications.length === 0 ? (
-                <div className="p-8 text-center text-xs text-black/50 dark:text-white/50 bg-[#F7F5EF]/50 rounded-2xl">
-                  No applications submitted yet. Submit an application on the Admission page to test the workflow.
+                <div className="p-8 text-center text-xs font-bold text-[#171917]/60 dark:text-white/60 bg-[#F7F5EF]/60 rounded-2xl">
+                  No admission applications submitted yet.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left rtl:text-right text-xs">
-                    <thead className="bg-[#123C32]/5 text-[#123C32] dark:text-[#B8A16A] font-bold border-b border-black/10">
+                    <thead className="bg-[#123C32]/10 text-[#123C32] dark:text-[#B8A16A] font-extrabold border-b border-black/15">
                       <tr>
                         <th className="py-3 px-3">Ref No.</th>
                         <th className="py-3 px-3">Applicant Name</th>
@@ -549,16 +611,16 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                         <th className="py-3 px-3">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-black/5">
+                    <tbody className="divide-y divide-black/10 font-bold">
                       {applications.map((app) => (
                         <tr key={app.id}>
-                          <td className="py-3 px-3 font-mono font-bold text-[#123C32] dark:text-[#B8A16A]">
+                          <td className="py-3 px-3 font-mono font-extrabold text-[#123C32] dark:text-[#B8A16A]">
                             {app.referenceNumber}
                           </td>
-                          <td className="py-3 px-3 font-semibold">{app.fullName}</td>
+                          <td className="py-3 px-3 font-extrabold">{app.fullName}</td>
                           <td className="py-3 px-3">{app.preferredSection}</td>
                           <td className="py-3 px-3 font-mono">{app.age}</td>
-                          <td className="py-3 px-3 font-bold text-emerald-800 dark:text-emerald-400">
+                          <td className="py-3 px-3 font-extrabold text-emerald-800 dark:text-emerald-400">
                             {app.status}
                           </td>
                           <td className="py-3 px-3 font-mono">
@@ -568,7 +630,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             <button
                               type="button"
                               onClick={() => setSelectedApp(app)}
-                              className="px-3 py-1.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-semibold"
+                              className="px-3 py-1.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
                             >
                               Manage Workflow
                             </button>
@@ -582,20 +644,20 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
               {/* Dossier & Status Transition Modal */}
               {selectedApp && (
-                <div className="p-6 rounded-2xl bg-[#F7F5EF] dark:bg-black/30 border-2 border-[#B8A16A] space-y-4 text-xs">
-                  <div className="flex justify-between items-start border-b border-black/10 pb-3">
+                <div className="p-6 rounded-2xl bg-[#F7F5EF] dark:bg-black/30 border-2 border-[#B8A16A] space-y-4 text-xs font-bold">
+                  <div className="flex justify-between items-start border-b border-black/15 pb-3">
                     <div>
-                      <div className="font-mono text-[#B8A16A] font-bold">
+                      <div className="font-mono text-[#B8A16A] font-extrabold">
                         {selectedApp.referenceNumber} • NIC/Postal: {appNicMap[selectedApp.id] || selectedApp.referenceNumber}
                       </div>
-                      <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                      <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                         {selectedApp.fullName} ({selectedApp.preferredSection})
                       </h3>
                     </div>
                     <button
                       type="button"
                       onClick={() => setSelectedApp(null)}
-                      className="px-3 py-1 rounded-lg border border-black/15 font-semibold"
+                      className="px-3 py-1 rounded-lg border border-black/20 font-extrabold"
                     >
                       Close
                     </button>
@@ -610,10 +672,9 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     <div><strong>Phone / WhatsApp:</strong> {selectedApp.telephone} / {selectedApp.whatsapp}</div>
                   </div>
 
-                  {/* Signed Permission-Checked Private Document Viewer */}
                   <div className="space-y-2">
-                    <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">
-                      Private Uploaded Documents (Signed Route Protected):
+                    <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                      Uploaded Documents:
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {selectedApp.documents.map((doc) => (
@@ -627,10 +688,10 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             }
                             logAdminAction('Viewed Private Document', doc.storedPrivateName);
                             setViewingPrivateDoc(
-                              `Signed Private Document Verified: ${doc.originalName} -> Stored at storage/app/private/${doc.storedPrivateName} (${doc.mimeType}, ${(doc.sizeBytes / 1024).toFixed(1)} KB)`
+                              `Verified Document: ${doc.originalName} (${doc.mimeType}, ${(doc.sizeBytes / 1024).toFixed(1)} KB)`
                             );
                           }}
-                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#152E26] border border-[#123C32]/20 font-mono flex items-center gap-1.5"
+                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#152E26] border border-[#123C32]/25 font-mono flex items-center gap-1.5"
                         >
                           <Eye className="w-3.5 h-3.5 text-[#B8A16A]" />
                           <span>{doc.category}: {doc.originalName}</span>
@@ -644,17 +705,16 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     )}
                   </div>
 
-                  {/* Status Transition Action Buttons */}
-                  <div className="space-y-2 pt-2 border-t border-black/10">
-                    <label className="block font-bold text-[#123C32] dark:text-[#F7F5EF]">
-                      Transition Application Status (Auto-creates Student when "Selected"):
+                  <div className="space-y-2 pt-2 border-t border-black/15">
+                    <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                      Update Application Status (Automatically creates Student Record when marked "Selected"):
                     </label>
                     <input
                       type="text"
                       value={statusNote}
                       onChange={(e) => setStatusNote(e.target.value)}
                       placeholder="Enter committee review note..."
-                      className="w-full px-3 py-2 rounded-xl border border-black/20 bg-white dark:bg-black/20"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white dark:bg-black/20"
                     />
                     <div className="flex flex-wrap gap-2 pt-1">
                       {(
@@ -681,28 +741,18 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             );
                             setSelectedApp((prev) => (prev ? { ...prev, status: st } : null));
                           }}
-                          className={`px-3.5 py-2 rounded-xl font-bold transition-colors ${
+                          className={`px-3.5 py-2 rounded-xl font-extrabold transition-colors ${
                             selectedApp.status === st
                               ? 'bg-[#123C32] text-[#F7F5EF]'
                               : st === 'Selected'
                               ? 'bg-emerald-700 text-white hover:bg-emerald-800'
-                              : 'bg-white dark:bg-[#152E26] border border-black/15'
+                              : 'bg-white dark:bg-[#152E26] border border-black/20'
                           }`}
                         >
                           {st}
                         </button>
                       ))}
                     </div>
-                  </div>
-
-                  {/* Status History Log */}
-                  <div className="space-y-1 pt-2">
-                    <div className="font-bold">Status History:</div>
-                    {selectedApp.statusHistory.map((h, i) => (
-                      <div key={i} className="text-[11px] font-mono text-black/65 dark:text-white/65">
-                        [{h.changedAt.slice(0, 16).replace('T', ' ')}] {h.status} by {h.changedBy} — {h.note}
-                      </div>
-                    ))}
                   </div>
                 </div>
               )}
@@ -711,46 +761,46 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
           {/* MODULE 3: INTERVIEWS */}
           {activeModule === 'interviews' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-5 text-xs">
-              <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-5 text-xs font-bold">
+              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 3. Interview Scheduling & Applicant Notification Dispatch
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20">
                 <div>
-                  <label className="block font-semibold mb-1">Default Interview Date</label>
+                  <label className="block font-extrabold mb-1">Interview Date</label>
                   <input
                     type="date"
                     value={interviewDateInput}
                     onChange={(e) => setInterviewDateInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-black/20 bg-white font-mono"
+                    className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">Default Interview Time</label>
+                  <label className="block font-extrabold mb-1">Interview Time</label>
                   <input
                     type="text"
                     value={interviewTimeInput}
                     onChange={(e) => setInterviewTimeInput(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-black/20 bg-white font-mono"
+                    className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono"
                   />
                 </div>
               </div>
 
               {applications.length === 0 ? (
-                <p className="text-black/50">No applications available to schedule.</p>
+                <p className="text-black/60">No applications available to schedule.</p>
               ) : (
                 <div className="space-y-3">
                   {applications.map((app) => (
                     <div
                       key={app.id}
-                      className="p-4 rounded-2xl border border-black/10 flex flex-wrap justify-between items-center gap-3"
+                      className="p-4 rounded-2xl border border-black/15 flex flex-wrap justify-between items-center gap-3"
                     >
                       <div>
-                        <div className="font-bold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                        <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
                           {app.fullName} ({app.referenceNumber})
                         </div>
-                        <div className="text-black/60 dark:text-white/60">
-                          Section: {app.preferredSection} • Current Status: <strong>{app.status}</strong> • WhatsApp: {app.whatsapp}
+                        <div className="text-black/75 dark:text-white/75">
+                          Section: {app.preferredSection} • Status: <strong>{app.status}</strong> • WhatsApp: {app.whatsapp}
                         </div>
                       </div>
                       <button
@@ -768,10 +818,10 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             `Interview Scheduled on ${interviewDateInput} at ${interviewTimeInput}`
                           );
                         }}
-                        className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-bold flex items-center gap-1.5"
+                        className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold flex items-center gap-1.5"
                       >
                         <Send className="w-3.5 h-3.5 text-[#B8A16A]" />
-                        <span>Schedule & Notify (Email/SMS/WhatsApp)</span>
+                        <span>Schedule & Notify</span>
                       </button>
                     </div>
                   ))}
@@ -780,16 +830,16 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
             </div>
           )}
 
-          {/* MODULE 4: STUDENTS */}
+          {/* MODULE 4: COMPLETE STUDENT RECORDS MANAGEMENT (CRM) */}
           {activeModule === 'students' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-6 text-xs">
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-6 text-xs">
               <div className="flex flex-wrap justify-between items-center gap-3">
                 <div>
-                  <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                    4. Permanent Student Registry ({students.length})
+                  <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                    4. Permanent Student Registry & Records ({students.length})
                   </h2>
-                  <p className="text-black/60 dark:text-white/60">
-                    Students are automatically created when an admission application is marked "Selected", or can be enrolled below.
+                  <p className="font-bold text-[#171917]/75 dark:text-white/75">
+                    Maintain complete student profiles, guardian contacts, programme section, monthly fee, and balance history.
                   </p>
                 </div>
                 <button
@@ -797,27 +847,32 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   onClick={() =>
                     exportCsv(
                       'sirajiyya-students.csv',
-                      ['Student ID', 'Full Name', 'NIC/Postal ID', 'Programme', 'Guardian', 'Phone', 'Monthly Fee', 'Outstanding'],
+                      ['Student ID', 'Full Name', 'NIC/Postal ID', 'DOB', 'Programme', 'Guardian', 'Phone', 'WhatsApp', 'Monthly Fee LKR', 'Outstanding LKR', 'Advance Credit LKR', 'Paid Through', 'Status'],
                       students.map((s) => [
                         s.studentId,
                         s.fullName,
                         s.nicOrPostalId,
+                        s.dob,
                         s.programme,
                         s.guardianName,
                         s.telephone,
+                        s.whatsapp,
                         s.monthlyFeeLkr,
-                        s.outstandingBalanceLkr
+                        s.outstandingBalanceLkr,
+                        s.advanceCreditLkr,
+                        s.paidThroughMonth,
+                        s.status
                       ])
                     )
                   }
-                  className="px-4 py-2 rounded-xl border border-black/15 font-bold flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl border-2 border-[#123C32]/25 font-extrabold flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Export CSV</span>
+                  <span>Export Students CSV</span>
                 </button>
               </div>
 
-              {/* Manual Add Student Form */}
+              {/* Complete Add Student Form */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -827,109 +882,255 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   }
                   const secCode = newStProg === 'Hifl' ? 'HIFL' : 'KITAB';
                   const seq = String(students.length + 101).padStart(4, '0');
-                  const fee = settings.programmeFees[newStProg];
+                  const customId = newStId.trim().toUpperCase() || `SAC-${secCode}-2026-${seq}`;
+                  const fee = Number(newStFee) || settings.programmeFees[newStProg];
+                  const openingDue = Number(newStOpeningDue) || 0;
                   const st: StudentRecord = {
-                    studentId: `SAC-${secCode}-2026-${seq}`,
+                    studentId: customId,
                     fullName: newStName.trim(),
                     nicOrPostalId: newStNic.trim(),
                     dob: newStDob,
-                    permanentAddress: 'Thampalakamam, Trincomalee',
+                    permanentAddress: newStAddress.trim() || 'Thampalakamam, Trincomalee',
                     programme: newStProg,
                     guardianName: newStGuardian.trim() || 'Guardian',
-                    relationship: 'Father',
-                    guardianProfession: 'Self-Employed',
-                    telephone: newStPhone,
-                    whatsapp: newStPhone,
+                    relationship: newStRel.trim() || 'Father',
+                    guardianProfession: newStProf.trim() || 'Self-Employed',
+                    telephone: newStPhone.trim() || settings.phone,
+                    whatsapp: newStWhatsapp.trim() || newStPhone.trim() || settings.whatsapp,
                     monthlyFeeLkr: fee,
-                    outstandingBalanceLkr: fee,
+                    outstandingBalanceLkr: openingDue,
                     advanceCreditLkr: 0,
                     totalPaidLkr: 0,
-                    paidThroughMonth: '2026-10',
-                    enrolledAt: '2026-11-01',
+                    paidThroughMonth: newStPaidMonth || '2026-11',
+                    enrolledAt: new Date().toISOString().slice(0, 10),
                     status: 'Active'
                   };
-                  onAddOrUpdateStudent(st);
+                  onSaveStudent(st);
+                  setNewStId('');
                   setNewStName('');
                   setNewStNic('');
                   setNewStGuardian('');
+                  setNewStPhone('');
+                  setNewStWhatsapp('');
                 }}
-                className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 grid grid-cols-1 sm:grid-cols-3 gap-3"
+                className="p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/15 space-y-3"
               >
+                <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] flex items-center gap-1.5">
+                  <PlusCircle className="w-4 h-4 text-[#B8A16A]" />
+                  <span>Enrol / Add Student Record</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Full Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newStName}
+                      onChange={(e) => setNewStName(e.target.value)}
+                      placeholder="Student Full Name"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">NIC or Postal ID *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newStNic}
+                      onChange={(e) => setNewStNic(e.target.value)}
+                      placeholder="NIC / Postal ID"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Student ID (Optional Auto)</label>
+                    <input
+                      type="text"
+                      value={newStId}
+                      onChange={(e) => setNewStId(e.target.value)}
+                      placeholder="Auto: SAC-HIFL-..."
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Section *</label>
+                    <select
+                      value={newStProg}
+                      onChange={(e) => {
+                        const p = e.target.value as ProgrammeCode;
+                        setNewStProg(p);
+                        setNewStFee(String(settings.programmeFees[p]));
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
+                    >
+                      <option value="Hifl">Hifl (Hifz)</option>
+                      <option value="Shareeah">Kitab (Shareeah)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Date of Birth</label>
+                    <input
+                      type="date"
+                      value={newStDob}
+                      onChange={(e) => setNewStDob(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Permanent Address</label>
+                    <input
+                      type="text"
+                      value={newStAddress}
+                      onChange={(e) => setNewStAddress(e.target.value)}
+                      placeholder="Address"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Guardian Name</label>
+                    <input
+                      type="text"
+                      value={newStGuardian}
+                      onChange={(e) => setNewStGuardian(e.target.value)}
+                      placeholder="Father / Guardian Name"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Phone / WhatsApp</label>
+                    <input
+                      type="text"
+                      value={newStPhone}
+                      onChange={(e) => {
+                        setNewStPhone(e.target.value);
+                        setNewStWhatsapp(e.target.value);
+                      }}
+                      placeholder="075 888 8127"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Monthly Fee (LKR)</label>
+                    <input
+                      type="number"
+                      value={newStFee}
+                      onChange={(e) => setNewStFee(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Opening Arrears Due (LKR)</label>
+                    <input
+                      type="number"
+                      value={newStOpeningDue}
+                      onChange={(e) => setNewStOpeningDue(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Paid Through Month</label>
+                    <input
+                      type="month"
+                      value={newStPaidMonth}
+                      onChange={(e) => setNewStPaidMonth(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <button
+                      type="submit"
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
+                    >
+                      + Save Student Record
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              {/* Search & Filter Bar */}
+              <div className="flex flex-wrap gap-3 items-center justify-between">
                 <input
                   type="text"
-                  value={newStName}
-                  onChange={(e) => setNewStName(e.target.value)}
-                  placeholder="Student Full Name *"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
-                />
-                <input
-                  type="text"
-                  value={newStNic}
-                  onChange={(e) => setNewStNic(e.target.value)}
-                  placeholder="NIC or Postal ID *"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white font-mono"
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Search by Student ID, Name, NIC, or Phone..."
+                  className="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl border border-black/25 bg-[#F7F5EF]/60 font-bold"
                 />
                 <select
-                  value={newStProg}
-                  onChange={(e) => setNewStProg(e.target.value as ProgrammeCode)}
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white font-bold"
+                  value={studentSectionFilter}
+                  onChange={(e) => setStudentSectionFilter(e.target.value as any)}
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
                 >
+                  <option value="ALL">All Sections</option>
                   <option value="Hifl">Hifl (Hifz)</option>
                   <option value="Shareeah">Kitab (Shareeah)</option>
                 </select>
-                <input
-                  type="text"
-                  value={newStGuardian}
-                  onChange={(e) => setNewStGuardian(e.target.value)}
-                  placeholder="Guardian Name"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
-                />
-                <input
-                  type="text"
-                  value={newStPhone}
-                  onChange={(e) => setNewStPhone(e.target.value)}
-                  placeholder="Telephone / WhatsApp"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white font-mono"
-                />
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-bold"
+                <select
+                  value={studentArrearsFilter}
+                  onChange={(e) => setStudentArrearsFilter(e.target.value as any)}
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
                 >
-                  + Enrol Permanent Student
-                </button>
-              </form>
+                  <option value="ALL">All Fee Statuses</option>
+                  <option value="ARREARS">Has Arrears (Due &gt; 0)</option>
+                  <option value="CLEAR">No Arrears / Advance Paid</option>
+                </select>
+              </div>
 
-              {students.length === 0 ? (
-                <div className="p-8 text-center text-black/50 bg-[#F7F5EF]/40 rounded-2xl">
-                  No fake students are seeded. Select an applicant in "2. Admissions" or enrol a student above!
+              {filteredStudents.length === 0 ? (
+                <div className="p-8 text-center font-bold text-black/60 bg-[#F7F5EF]/40 rounded-2xl">
+                  No student records match the current filter. Enrol a student above or mark an applicant as "Selected" in Module 2.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left rtl:text-right">
-                    <thead className="bg-[#123C32]/5 text-[#123C32] font-bold border-b border-black/10">
+                    <thead className="bg-[#123C32]/10 text-[#123C32] font-extrabold border-b border-black/15">
                       <tr>
                         <th className="py-2.5 px-3">Student ID</th>
                         <th className="py-2.5 px-3">Full Name</th>
-                        <th className="py-2.5 px-3">NIC / Postal ID</th>
+                        <th className="py-2.5 px-3">NIC / Postal</th>
                         <th className="py-2.5 px-3">Section</th>
+                        <th className="py-2.5 px-3">Guardian & Phone</th>
                         <th className="py-2.5 px-3">Monthly Fee</th>
-                        <th className="py-2.5 px-3">Outstanding</th>
-                        <th className="py-2.5 px-3">Advance Credit</th>
+                        <th className="py-2.5 px-3">Arrears Due</th>
+                        <th className="py-2.5 px-3">Advance</th>
+                        <th className="py-2.5 px-3">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-black/5">
-                      {students.map((st) => (
+                    <tbody className="divide-y divide-black/10 font-bold">
+                      {filteredStudents.map((st) => (
                         <tr key={st.studentId}>
-                          <td className="py-2.5 px-3 font-mono font-bold text-[#123C32]">{st.studentId}</td>
-                          <td className="py-2.5 px-3 font-semibold">{st.fullName}</td>
+                          <td className="py-2.5 px-3 font-mono font-extrabold text-[#123C32]">{st.studentId}</td>
+                          <td className="py-2.5 px-3 font-extrabold">{st.fullName}</td>
                           <td className="py-2.5 px-3 font-mono">{st.nicOrPostalId}</td>
                           <td className="py-2.5 px-3">{st.programme}</td>
+                          <td className="py-2.5 px-3">
+                            <div>{st.guardianName}</div>
+                            <div className="font-mono text-[11px] text-black/65">{st.telephone}</div>
+                          </td>
                           <td className="py-2.5 px-3 font-mono">LKR {st.monthlyFeeLkr.toLocaleString()}</td>
-                          <td className="py-2.5 px-3 font-mono font-bold text-amber-800">
+                          <td className="py-2.5 px-3 font-mono font-extrabold text-amber-800">
                             LKR {st.outstandingBalanceLkr.toLocaleString()}
                           </td>
-                          <td className="py-2.5 px-3 font-mono font-bold text-emerald-800">
+                          <td className="py-2.5 px-3 font-mono font-extrabold text-emerald-800">
                             LKR {st.advanceCreditLkr.toLocaleString()}
+                          </td>
+                          <td className="py-2.5 px-3 flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingStudent({ ...st })}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#123C32] text-[#F7F5EF] font-extrabold flex items-center gap-1"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteStudent(st.studentId)}
+                              className="p-1.5 rounded-lg text-red-700 hover:bg-red-50"
+                              title="Remove Student"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -937,20 +1138,182 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   </table>
                 </div>
               )}
+
+              {/* Edit Student & Individual Ledger Modal */}
+              {editingStudent && (
+                <div className="p-6 rounded-2xl bg-[#F7F5EF] dark:bg-black/30 border-2 border-[#B8A16A] space-y-4">
+                  <div className="flex justify-between items-center border-b border-black/15 pb-3">
+                    <div>
+                      <div className="font-mono text-xs text-[#B8A16A] font-extrabold">
+                        Editing Student Record: {editingStudent.studentId}
+                      </div>
+                      <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                        {editingStudent.fullName}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingStudent(null)}
+                      className="px-3 py-1 rounded-lg border border-black/20 font-extrabold"
+                    >
+                      Close
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Full Name</label>
+                      <input
+                        type="text"
+                        value={editingStudent.fullName}
+                        onChange={(e) =>
+                          setEditingStudent({ ...editingStudent, fullName: e.target.value })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">NIC / Postal ID</label>
+                      <input
+                        type="text"
+                        value={editingStudent.nicOrPostalId}
+                        onChange={(e) =>
+                          setEditingStudent({ ...editingStudent, nicOrPostalId: e.target.value })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Programme Section</label>
+                      <select
+                        value={editingStudent.programme}
+                        onChange={(e) =>
+                          setEditingStudent({
+                            ...editingStudent,
+                            programme: e.target.value as ProgrammeCode
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
+                      >
+                        <option value="Hifl">Hifl (Hifz)</option>
+                        <option value="Shareeah">Kitab (Shareeah)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Guardian Name</label>
+                      <input
+                        type="text"
+                        value={editingStudent.guardianName}
+                        onChange={(e) =>
+                          setEditingStudent({ ...editingStudent, guardianName: e.target.value })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Telephone / WhatsApp</label>
+                      <input
+                        type="text"
+                        value={editingStudent.telephone}
+                        onChange={(e) =>
+                          setEditingStudent({
+                            ...editingStudent,
+                            telephone: e.target.value,
+                            whatsapp: e.target.value
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Status</label>
+                      <select
+                        value={editingStudent.status}
+                        onChange={(e) =>
+                          setEditingStudent({
+                            ...editingStudent,
+                            status: e.target.value as any
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
+                      >
+                        <option value="Active">Active</option>
+                        <option value="Graduated">Graduated</option>
+                        <option value="Suspended">On Leave / Suspended</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Monthly Fee (LKR)</label>
+                      <input
+                        type="number"
+                        value={editingStudent.monthlyFeeLkr}
+                        onChange={(e) =>
+                          setEditingStudent({
+                            ...editingStudent,
+                            monthlyFeeLkr: Number(e.target.value) || 0
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Outstanding Arrears (LKR)</label>
+                      <input
+                        type="number"
+                        value={editingStudent.outstandingBalanceLkr}
+                        onChange={(e) =>
+                          setEditingStudent({
+                            ...editingStudent,
+                            outstandingBalanceLkr: Number(e.target.value) || 0
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Advance Credit (LKR)</label>
+                      <input
+                        type="number"
+                        value={editingStudent.advanceCreditLkr}
+                        onChange={(e) =>
+                          setEditingStudent({
+                            ...editingStudent,
+                            advanceCreditLkr: Number(e.target.value) || 0
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSaveStudent(editingStudent);
+                        setEditingStudent(null);
+                      }}
+                      className="px-5 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
+                    >
+                      Save Updated Student Record
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* MODULE 5: FEES MANAGEMENT */}
+          {/* MODULE 5: STUDENT FEES, MONTHLY BILLING & ARREARS */}
           {activeModule === 'fees' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-6 text-xs">
-              <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                5. Programme Monthly Fee Setup & Manual Payment Recording
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-6 text-xs">
+              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                5. Student Fee Structure, Monthly Billing & Payment Recording
               </h2>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 space-y-2">
-                  <label className="block font-bold text-[#123C32] dark:text-[#F7F5EF]">
-                    Hifl (Hifz) Monthly Fee (LKR)
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 space-y-2 border border-black/10">
+                  <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    Default Hifl (Hifz) Monthly Fee (LKR)
                   </label>
                   <input
                     type="number"
@@ -961,13 +1324,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                         programmeFees: { ...s.programmeFees, Hifl: Number(e.target.value) || 0 }
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-black/20 bg-white font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
                   />
                 </div>
 
-                <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 space-y-2">
-                  <label className="block font-bold text-[#123C32] dark:text-[#F7F5EF]">
-                    Kitab (Shareeah) Monthly Fee (LKR)
+                <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 space-y-2 border border-black/10">
+                  <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    Default Kitab (Shareeah) Monthly Fee (LKR)
                   </label>
                   <input
                     type="number"
@@ -978,8 +1341,29 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                         programmeFees: { ...s.programmeFees, Shareeah: Number(e.target.value) || 0 }
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-black/20 bg-white font-mono font-bold"
+                    className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
                   />
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 space-y-2 border border-black/10">
+                  <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    Monthly Fee Billing Cycle
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="month"
+                      value={billingMonthInput}
+                      onChange={(e) => setBillingMonthInput(e.target.value)}
+                      className="flex-1 px-2.5 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => onBillMonthlyFeeToAllActive(billingMonthInput)}
+                      className="px-3 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold whitespace-nowrap"
+                    >
+                      Bill Month
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1001,21 +1385,25 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     setSelectedInvoice(inv);
                   }
                 }}
-                className="p-5 rounded-2xl border border-black/10 space-y-4"
+                className="p-5 rounded-2xl border-2 border-[#123C32]/15 bg-[#F7F5EF]/50 space-y-4"
               >
-                <h3 className="font-bold text-sm text-[#123C32] dark:text-[#F7F5EF]">
-                  Record Manual / Cash / Bank-Transfer Student Fee Payment
+                <h3 className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                  Record Student Fee Payment (Cash / Bank Transfer) & Issue Official Invoice
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <select
                     value={feeStudentId}
-                    onChange={(e) => setFeeStudentId(e.target.value)}
-                    className="px-3 py-2.5 rounded-xl border border-black/20 bg-white"
+                    onChange={(e) => {
+                      setFeeStudentId(e.target.value);
+                      const st = students.find((s) => s.studentId === e.target.value);
+                      if (st) setFeeAmount(String(st.outstandingBalanceLkr || st.monthlyFeeLkr));
+                    }}
+                    className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
                   >
                     <option value="">Select Enrolled Student</option>
                     {students.map((s) => (
                       <option key={s.studentId} value={s.studentId}>
-                        {s.studentId} — {s.fullName} (Due: LKR {s.outstandingBalanceLkr})
+                        {s.studentId} — {s.fullName} (Arrears: LKR {s.outstandingBalanceLkr})
                       </option>
                     ))}
                   </select>
@@ -1026,13 +1414,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     value={feeAmount}
                     onChange={(e) => setFeeAmount(e.target.value)}
                     placeholder="Amount (LKR)"
-                    className="px-3 py-2.5 rounded-xl border border-black/20 bg-white font-mono font-bold"
+                    className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
                   />
 
                   <select
                     value={feeMethod}
                     onChange={(e) => setFeeMethod(e.target.value as any)}
-                    className="px-3 py-2.5 rounded-xl border border-black/20 bg-white"
+                    className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
                   >
                     <option value="Manual Cash Receipt">Manual Cash Receipt</option>
                     <option value="Bank Transfer Verified">Bank Transfer Verified</option>
@@ -1041,118 +1429,433 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-full bg-[#123C32] text-[#F7F5EF] font-bold"
+                  className="px-6 py-3 rounded-full bg-[#123C32] text-[#F7F5EF] font-extrabold"
                 >
-                  Record Verified Payment & Issue Receipt
+                  Record Verified Fee Payment & Generate Invoice
                 </button>
               </form>
+
+              {/* Student Fee Arrears & Balances Table */}
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <h3 className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                    Student Fee Balances & Arrears Summary (Total Due: LKR {totalOutstanding.toLocaleString()} • Total Advance: LKR {totalAdvanceCredit.toLocaleString()})
+                  </h3>
+                </div>
+                {students.length > 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left rtl:text-right">
+                      <thead className="bg-[#123C32]/10 text-[#123C32] font-extrabold border-b border-black/15">
+                        <tr>
+                          <th className="py-2 px-3">Student ID</th>
+                          <th className="py-2 px-3">Student Name</th>
+                          <th className="py-2 px-3">Monthly Fee</th>
+                          <th className="py-2 px-3">Arrears Due</th>
+                          <th className="py-2 px-3">Advance Credit</th>
+                          <th className="py-2 px-3">Paid Through</th>
+                          <th className="py-2 px-3">Total Paid</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-black/10 font-bold">
+                        {students.map((s) => (
+                          <tr key={s.studentId}>
+                            <td className="py-2 px-3 font-mono font-extrabold text-[#123C32]">{s.studentId}</td>
+                            <td className="py-2 px-3">{s.fullName}</td>
+                            <td className="py-2 px-3 font-mono">LKR {s.monthlyFeeLkr.toLocaleString()}</td>
+                            <td className="py-2 px-3 font-mono font-extrabold text-amber-800">
+                              LKR {s.outstandingBalanceLkr.toLocaleString()}
+                            </td>
+                            <td className="py-2 px-3 font-mono font-extrabold text-emerald-800">
+                              LKR {s.advanceCreditLkr.toLocaleString()}
+                            </td>
+                            <td className="py-2 px-3 font-mono">{s.paidThroughMonth}</td>
+                            <td className="py-2 px-3 font-mono">LKR {s.totalPaidLkr.toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
-          {/* MODULE 6: PAYMENT TRANSACTIONS */}
+          {/* MODULE 6: COMPLETE COLLEGE FINANCE, INCOME & EXPENSE LEDGER */}
           {activeModule === 'payments' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-5 text-xs">
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-6 text-xs">
               <div className="flex flex-wrap justify-between items-center gap-3">
                 <div>
-                  <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                    6. Payment Transactions & Idempotency Log ({transactions.length})
+                  <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                    6. College Finance, Income & Expense Ledger
                   </h2>
-                  <p className="text-black/60 dark:text-white/60">
-                    Every transaction is protected by a unique idempotency key and reference number.
+                  <p className="font-bold text-[#171917]/75 dark:text-white/75">
+                    Complete financial tracking for Student Fees, Old Student Santha (சந்தா), General Donations, and College Operating Expenses.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() =>
                     exportCsv(
-                      'sirajiyya-transactions.csv',
-                      ['Txn ID', 'Idempotency Key', 'Type', 'Payer', 'NIC', 'Amount LKR', 'Method', 'Invoice'],
-                      transactions.map((tx) => [
-                        tx.txnId,
-                        tx.idempotencyKey,
-                        tx.type,
-                        tx.payerName,
-                        tx.nicOrPostalId,
-                        tx.amountLkr,
-                        tx.method,
-                        tx.invoiceNumber
+                      'sirajiyya-finance-ledger.csv',
+                      ['Entry Code', 'Date', 'Type', 'Category', 'Title', 'Party', 'Reference', 'Method', 'Amount LKR'],
+                      financeEntries.map((fe) => [
+                        fe.entryCode,
+                        fe.date,
+                        fe.entryType.toUpperCase(),
+                        fe.category,
+                        fe.title,
+                        fe.partyName,
+                        fe.referenceNumber,
+                        fe.method,
+                        fe.amountLkr
                       ])
                     )
                   }
-                  className="px-4 py-2 rounded-xl border border-black/15 font-bold flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl border-2 border-[#123C32]/25 font-extrabold flex items-center gap-1.5"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Export CSV</span>
+                  <span>Export Full Finance CSV</span>
                 </button>
               </div>
 
-              {transactions.length === 0 ? (
-                <div className="p-8 text-center text-black/50 bg-[#F7F5EF]/40 rounded-2xl">
-                  No fake payments are seeded. Record a student fee payment or an Old Student Contribution (சந்தா) to see verified transactions here.
+              {/* Financial Summary KPI Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200">
+                  <div className="flex items-center gap-1.5 text-emerald-900 dark:text-emerald-300 font-extrabold">
+                    <TrendingUp className="w-4 h-4" />
+                    <span>Total Gross Income</span>
+                  </div>
+                  <div className="text-xl font-mono font-extrabold text-emerald-900 dark:text-emerald-300 mt-1">
+                    LKR {totalGrossIncome.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] font-bold text-emerald-800/80 mt-0.5">
+                    Fees: {totalFeesCollected.toLocaleString()} | Santha: {totalSanthaCollected.toLocaleString()} | Other: {totalOtherIncome.toLocaleString()}
+                  </div>
                 </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left rtl:text-right">
-                    <thead className="bg-[#123C32]/5 text-[#123C32] font-bold border-b border-black/10">
-                      <tr>
-                        <th className="py-2.5 px-3">Txn Ref</th>
-                        <th className="py-2.5 px-3">Type</th>
-                        <th className="py-2.5 px-3">Payer Name</th>
-                        <th className="py-2.5 px-3">Amount</th>
-                        <th className="py-2.5 px-3">Method</th>
-                        <th className="py-2.5 px-3">Idempotency Key</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-black/5">
-                      {transactions.map((tx) => (
-                        <tr key={tx.txnId}>
-                          <td className="py-2.5 px-3 font-mono font-bold text-[#123C32]">{tx.txnId}</td>
-                          <td className="py-2.5 px-3">{tx.type}</td>
-                          <td className="py-2.5 px-3 font-semibold">{tx.payerName}</td>
-                          <td className="py-2.5 px-3 font-mono font-bold text-emerald-800">
-                            LKR {tx.amountLkr.toLocaleString()}
-                          </td>
-                          <td className="py-2.5 px-3">{tx.method}</td>
-                          <td className="py-2.5 px-3 font-mono text-[10px] text-black/50">{tx.idempotencyKey}</td>
+
+                <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200">
+                  <div className="flex items-center gap-1.5 text-red-900 dark:text-red-300 font-extrabold">
+                    <TrendingDown className="w-4 h-4" />
+                    <span>Total College Expenses</span>
+                  </div>
+                  <div className="text-xl font-mono font-extrabold text-red-900 dark:text-red-300 mt-1">
+                    LKR {totalExpenses.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] font-bold text-red-800/80 mt-0.5">
+                    Hostel, Utilities, Maintenance & Honorariums
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border-2 border-[#B8A16A]">
+                  <div className="flex items-center gap-1.5 text-[#123C32] dark:text-[#B8A16A] font-extrabold">
+                    <Wallet className="w-4 h-4" />
+                    <span>Net Treasury Balance</span>
+                  </div>
+                  <div className="text-xl font-mono font-extrabold text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                    LKR {netTreasuryBalance.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] font-bold text-[#171917]/75 mt-0.5">
+                    Student Arrears Receivable: LKR {totalOutstanding.toLocaleString()}
+                  </div>
+                </div>
+              </div>
+
+              {/* Record Income or Expense Voucher Form */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const amt = Number(finAmount);
+                  if (!finTitle.trim() || !amt || amt <= 0) {
+                    triggerToast('Please enter a description and valid amount.');
+                    return;
+                  }
+                  const seq = String(financeEntries.length + 101).padStart(4, '0');
+                  const newEntry: FinanceLedgerEntry = {
+                    id: `fin-${Date.now()}`,
+                    entryCode: `FIN-2026-${seq}`,
+                    date: finDate,
+                    entryType: finType,
+                    category: finCategory,
+                    title: finTitle.trim(),
+                    partyName: finParty.trim() || 'General',
+                    referenceNumber: finRef.trim() || `VCH-${seq}`,
+                    method: finMethod,
+                    amountLkr: amt,
+                    recordedBy: activeRole
+                  };
+                  onAddFinanceEntry(newEntry);
+                  setFinTitle('');
+                  setFinParty('');
+                  setFinRef('');
+                  setFinAmount('');
+                }}
+                className="p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/15 space-y-3"
+              >
+                <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                  + Record College Income or Expense Voucher
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Entry Type *</label>
+                    <select
+                      value={finType}
+                      onChange={(e) => {
+                        const tp = e.target.value as 'income' | 'expense';
+                        setFinType(tp);
+                        setFinCategory(
+                          tp === 'income' ? 'General Donation / Sadaqah' : 'Food & Hostel Dining'
+                        );
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
+                    >
+                      <option value="expense">Expense (செலவு)</option>
+                      <option value="income">Income / Donation (வரவு)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Category *</label>
+                    <select
+                      value={finCategory}
+                      onChange={(e) => setFinCategory(e.target.value as any)}
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                    >
+                      {finType === 'income' ? (
+                        <>
+                          <option value="General Donation / Sadaqah">General Donation / Sadaqah</option>
+                          <option value="Lillah / Waqf Fund">Lillah / Waqf Fund</option>
+                          <option value="Student Fee">Student Fee</option>
+                          <option value="Old Student Santha">Old Student Santha (சந்தா)</option>
+                          <option value="Other">Other Income</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="Food & Hostel Dining">Food & Hostel Dining</option>
+                          <option value="Electricity & Water Utilities">Electricity & Water Utilities</option>
+                          <option value="Campus & Mosque Maintenance">Campus & Mosque Maintenance</option>
+                          <option value="Kitab & Library Purchases">Kitab & Library Purchases</option>
+                          <option value="Teacher & Staff Honorarium">Teacher & Staff Honorarium</option>
+                          <option value="Office & Printing">Office & Printing</option>
+                          <option value="Other">Other Expense</option>
+                        </>
+                      )}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Date *</label>
+                    <input
+                      type="date"
+                      value={finDate}
+                      onChange={(e) => setFinDate(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Amount (LKR) *</label>
+                    <input
+                      type="number"
+                      min={1}
+                      required
+                      value={finAmount}
+                      onChange={(e) => setFinAmount(e.target.value)}
+                      placeholder="Amount in LKR"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-extrabold mb-1">Description / Particulars *</label>
+                    <input
+                      type="text"
+                      required
+                      value={finTitle}
+                      onChange={(e) => setFinTitle(e.target.value)}
+                      placeholder="e.g. Monthly Hostel Rice & Provisions / Mosque Electricity Bill"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Payer / Vendor Name</label>
+                    <input
+                      type="text"
+                      value={finParty}
+                      onChange={(e) => setFinParty(e.target.value)}
+                      placeholder="Donor or Supplier Name"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                    />
+                  </div>
+
+                  <div className="flex items-end">
+                    <button
+                      type="submit"
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
+                    >
+                      + Save Finance Entry
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              {/* Filter & Ledger Table */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap justify-between items-center gap-2">
+                  <h3 className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                    General Income & Expense Vouchers ({filteredFinanceEntries.length})
+                  </h3>
+                  <div className="flex gap-1.5">
+                    {(['ALL', 'income', 'expense'] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setFinFilter(f)}
+                        className={`px-3 py-1.5 rounded-xl font-extrabold uppercase ${
+                          finFilter === f
+                            ? 'bg-[#123C32] text-[#F7F5EF]'
+                            : 'bg-[#F7F5EF] text-[#123C32]'
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {filteredFinanceEntries.length > 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left rtl:text-right">
+                      <thead className="bg-[#123C32]/10 text-[#123C32] font-extrabold border-b border-black/15">
+                        <tr>
+                          <th className="py-2 px-3">Code & Date</th>
+                          <th className="py-2 px-3">Type</th>
+                          <th className="py-2 px-3">Category</th>
+                          <th className="py-2 px-3">Description & Party</th>
+                          <th className="py-2 px-3">Amount (LKR)</th>
+                          <th className="py-2 px-3">Action</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                      </thead>
+                      <tbody className="divide-y divide-black/10 font-bold">
+                        {filteredFinanceEntries.map((fe) => (
+                          <tr key={fe.id}>
+                            <td className="py-2 px-3 font-mono">
+                              <div className="font-extrabold text-[#123C32]">{fe.entryCode}</div>
+                              <div className="text-[11px] text-black/60">{fe.date}</div>
+                            </td>
+                            <td className="py-2 px-3">
+                              <span
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
+                                  fe.entryType === 'income'
+                                    ? 'bg-emerald-100 text-emerald-900'
+                                    : 'bg-red-100 text-red-900'
+                                }`}
+                              >
+                                {fe.entryType}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3">{fe.category}</td>
+                            <td className="py-2 px-3">
+                              <div className="font-extrabold">{fe.title}</div>
+                              <div className="text-[11px] text-black/60">{fe.partyName} ({fe.referenceNumber})</div>
+                            </td>
+                            <td
+                              className={`py-2 px-3 font-mono font-extrabold ${
+                                fe.entryType === 'income' ? 'text-emerald-800' : 'text-red-800'
+                              }`}
+                            >
+                              {fe.entryType === 'income' ? '+' : '-'} LKR {fe.amountLkr.toLocaleString()}
+                            </td>
+                            <td className="py-2 px-3">
+                              <button
+                                type="button"
+                                onClick={() => onDeleteFinanceEntry(fe.id)}
+                                className="p-1.5 rounded-lg text-red-700 hover:bg-red-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Student Fee & Santha Transactions Table */}
+              <div className="space-y-2 pt-4 border-t border-black/15">
+                <h3 className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                  Student Fee & Old Student Santha (சந்தா) Receipts ({transactions.length})
+                </h3>
+                {transactions.length === 0 ? (
+                  <div className="p-6 text-center font-bold text-black/55 bg-[#F7F5EF]/40 rounded-2xl">
+                    No fee or Santha receipts recorded yet.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left rtl:text-right">
+                      <thead className="bg-[#123C32]/10 text-[#123C32] font-extrabold border-b border-black/15">
+                        <tr>
+                          <th className="py-2.5 px-3">Txn Ref</th>
+                          <th className="py-2.5 px-3">Type</th>
+                          <th className="py-2.5 px-3">Payer Name</th>
+                          <th className="py-2.5 px-3">Amount</th>
+                          <th className="py-2.5 px-3">Method</th>
+                          <th className="py-2.5 px-3">Invoice</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-black/10 font-bold">
+                        {transactions.map((tx) => (
+                          <tr key={tx.txnId}>
+                            <td className="py-2.5 px-3 font-mono font-extrabold text-[#123C32]">{tx.txnId}</td>
+                            <td className="py-2.5 px-3">{tx.type}</td>
+                            <td className="py-2.5 px-3 font-extrabold">{tx.payerName}</td>
+                            <td className="py-2.5 px-3 font-mono font-extrabold text-emerald-800">
+                              LKR {tx.amountLkr.toLocaleString()}
+                            </td>
+                            <td className="py-2.5 px-3">{tx.method}</td>
+                            <td className="py-2.5 px-3 font-mono text-xs">{tx.invoiceNumber}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
           {/* MODULE 7: INVOICES */}
           {activeModule === 'invoices' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-5 text-xs">
-              <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-5 text-xs">
+              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 7. Official Invoices & Receipts ({invoices.length})
               </h2>
               {invoices.length === 0 ? (
-                <div className="p-8 text-center text-black/50 bg-[#F7F5EF]/40 rounded-2xl">
-                  No invoices generated yet. Record a fee payment or Old Student Contribution (சந்தா) to generate an official invoice.
+                <div className="p-8 text-center font-bold text-black/55 bg-[#F7F5EF]/40 rounded-2xl">
+                  No invoices generated yet.
                 </div>
               ) : (
                 <div className="space-y-3">
                   {invoices.map((inv) => (
                     <div
                       key={inv.invoiceNumber}
-                      className="p-4 rounded-2xl border border-black/10 flex flex-wrap justify-between items-center gap-3"
+                      className="p-4 rounded-2xl border border-black/15 flex flex-wrap justify-between items-center gap-3 font-bold"
                     >
                       <div>
-                        <div className="font-mono font-bold text-[#123C32] dark:text-[#B8A16A]">
+                        <div className="font-mono font-extrabold text-[#123C32] dark:text-[#B8A16A]">
                           {inv.invoiceNumber} ({inv.txnId})
                         </div>
-                        <div className="font-semibold">
+                        <div className="font-extrabold">
                           {inv.studentOrContributorName} — LKR {inv.amountLkr.toLocaleString()}
                         </div>
-                        <div className="text-black/60">{inv.description}</div>
+                        <div className="text-black/70">{inv.description}</div>
                       </div>
                       <button
                         type="button"
                         onClick={() => setSelectedInvoice(inv)}
-                        className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-bold"
+                        className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
                       >
                         Open A4 / Receipt Invoice
                       </button>
@@ -1165,8 +1868,8 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
           {/* MODULE 8: DIGITAL LIBRARY MANAGEMENT */}
           {activeModule === 'library' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-6 text-xs">
-              <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-6 text-xs">
+              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 8. Digital Library Management ({books.length} Books)
               </h2>
 
@@ -1195,7 +1898,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       ta: 'டிஜிட்டல் நூலக நிர்வாகத்தினால் சேர்க்கப்பட்டது.',
                       ar: 'تمت إضافته عبر إدارة المكتبة الرقمية.'
                     },
-                    languageLabel: 'Arabic / Tamil / English',
+                    languageLabel: 'அரபு / தமிழ் / ஆங்கிலம்',
                     pages: 120,
                     downloadAllowed: true,
                     fileUrl: '/api/library/download/custom',
@@ -1216,33 +1919,33 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   value={bookTitleEn}
                   onChange={(e) => setBookTitleEn(e.target.value)}
                   placeholder="Book Title (English) *"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <input
                   type="text"
                   value={bookTitleTa}
                   onChange={(e) => setBookTitleTa(e.target.value)}
                   placeholder="Book Title (Tamil)"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <input
                   type="text"
                   value={bookTitleAr}
                   onChange={(e) => setBookTitleAr(e.target.value)}
                   placeholder="Book Title (Arabic)"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <input
                   type="text"
                   value={bookAuthorEn}
                   onChange={(e) => setBookAuthorEn(e.target.value)}
                   placeholder="Author Name *"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <select
                   value={bookCat}
                   onChange={(e) => setBookCat(e.target.value as any)}
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
                 >
                   <option value="Quranic Sciences">Quranic Sciences</option>
                   <option value="Hadith & Sunnah">Hadith & Sunnah</option>
@@ -1252,7 +1955,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                 </select>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-bold"
+                  className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
                 >
                   + Add Book to Library
                 </button>
@@ -1262,13 +1965,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                 {books.map((b) => (
                   <div
                     key={b.id}
-                    className="p-3.5 rounded-2xl border border-black/10 flex flex-wrap justify-between items-center gap-3"
+                    className="p-3.5 rounded-2xl border border-black/15 flex flex-wrap justify-between items-center gap-3 font-bold"
                   >
                     <div>
-                      <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">
-                        {b.title.en} ({b.category})
+                      <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                        {b.title.en} / {b.title.ta} ({b.category})
                       </div>
-                      <div className="text-black/60">{b.author.en}</div>
+                      <div className="text-black/70">{b.author.en}</div>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
@@ -1282,7 +1985,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             )
                           )
                         }
-                        className="px-3 py-1 rounded-lg border border-black/15 font-semibold"
+                        className="px-3 py-1 rounded-lg border border-black/20 font-extrabold"
                       >
                         Download: {b.downloadAllowed ? 'Allowed' : 'Disabled'}
                       </button>
@@ -1305,19 +2008,19 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
           {/* MODULE 9: MASOORA MODERATION */}
           {activeModule === 'masoora' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-5 text-xs">
-              <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-5 text-xs">
+              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 9. Masoora Community Moderation Queue
               </h2>
               <div className="space-y-4">
                 {masooraItems.map((item) => (
                   <div
                     key={item.id}
-                    className="p-4 rounded-2xl border border-black/10 space-y-3 bg-[#F7F5EF]/40 dark:bg-black/20"
+                    className="p-4 rounded-2xl border border-black/15 space-y-3 bg-[#F7F5EF]/50 dark:bg-black/20 font-bold"
                   >
                     <div className="flex flex-wrap justify-between items-center gap-2">
-                      <span className="font-mono font-bold text-[#123C32] dark:text-[#B8A16A]">
-                        [{item.status.toUpperCase()}] {item.type} • by {item.authorName} (Reports: {item.reportedCount})
+                      <span className="font-mono font-extrabold text-[#123C32] dark:text-[#B8A16A]">
+                        [{item.status.toUpperCase()}] {item.type} • by {item.authorName}
                       </span>
                       <div className="flex items-center gap-2">
                         <button
@@ -1329,7 +2032,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             logAdminAction('Approved Masoora Post', item.title);
                             triggerToast('Masoora post approved.');
                           }}
-                          className="px-3 py-1 rounded-lg bg-emerald-700 text-white font-bold"
+                          className="px-3 py-1 rounded-lg bg-emerald-700 text-white font-extrabold"
                         >
                           Approve
                         </button>
@@ -1341,7 +2044,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             );
                             triggerToast('Masoora post hidden.');
                           }}
-                          className="px-3 py-1 rounded-lg bg-amber-700 text-white font-bold"
+                          className="px-3 py-1 rounded-lg bg-amber-700 text-white font-extrabold"
                         >
                           Hide
                         </button>
@@ -1350,14 +2053,14 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                           onClick={() =>
                             setMasooraItems((prev) => prev.filter((m) => m.id !== item.id))
                           }
-                          className="px-3 py-1 rounded-lg bg-red-700 text-white font-bold"
+                          className="px-3 py-1 rounded-lg bg-red-700 text-white font-extrabold"
                         >
                           Delete
                         </button>
                       </div>
                     </div>
-                    <div className="font-bold text-sm">{item.title}</div>
-                    <p className="text-black/75 dark:text-white/75">{item.body}</p>
+                    <div className="font-extrabold text-sm">{item.title}</div>
+                    <p className="text-black/80 dark:text-white/80">{item.body}</p>
 
                     <div className="flex gap-2">
                       <input
@@ -1367,7 +2070,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                           setAnswerDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
                         }
                         placeholder="Write or update official scholarly/admin answer..."
-                        className="flex-1 px-3 py-1.5 rounded-xl border border-black/20 bg-white"
+                        className="flex-1 px-3 py-1.5 rounded-xl border border-black/25 bg-white"
                       />
                       <button
                         type="button"
@@ -1388,7 +2091,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                           );
                           triggerToast('Official answer published.');
                         }}
-                        className="px-4 py-1.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-bold"
+                        className="px-4 py-1.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
                       >
                         Publish Answer
                       </button>
@@ -1401,8 +2104,8 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
           {/* MODULE 10: NEWS & ANNOUNCEMENTS */}
           {activeModule === 'news' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-5 text-xs">
-              <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-5 text-xs">
+              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 10. News & Announcements Management
               </h2>
               <form
@@ -1418,8 +2121,8 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     },
                     summary: {
                       en: newsSummaryEn.trim() || newsTitleEn.trim(),
-                      ta: newsSummaryEn.trim() || newsTitleEn.trim(),
-                      ar: newsSummaryEn.trim() || newsTitleEn.trim()
+                      ta: newsSummaryEn.trim() || newsTitleTa.trim() || newsTitleEn.trim(),
+                      ar: newsSummaryEn.trim() || newsTitleAr.trim() || newsTitleEn.trim()
                     },
                     category: 'Announcement',
                     publishedAt: new Date().toISOString().slice(0, 10),
@@ -1439,32 +2142,32 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   value={newsTitleEn}
                   onChange={(e) => setNewsTitleEn(e.target.value)}
                   placeholder="Headline (English) *"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <input
                   type="text"
                   value={newsTitleTa}
                   onChange={(e) => setNewsTitleTa(e.target.value)}
-                  placeholder="Headline (Tamil)"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                  placeholder="Headline (Tamil / தமிழ்)"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <input
                   type="text"
                   value={newsTitleAr}
                   onChange={(e) => setNewsTitleAr(e.target.value)}
                   placeholder="Headline (Arabic)"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <input
                   type="text"
                   value={newsSummaryEn}
                   onChange={(e) => setNewsSummaryEn(e.target.value)}
                   placeholder="Summary *"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <button
                   type="submit"
-                  className="sm:col-span-2 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-bold"
+                  className="sm:col-span-2 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
                 >
                   + Publish Trilingual Announcement
                 </button>
@@ -1474,13 +2177,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
           {/* MODULE 11: WEBSITE CONTENT (CMS) */}
           {activeModule === 'cms' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-5 text-xs">
-              <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                11. Website Content (CMS) — Editable Without Touching Code
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-5 text-xs">
+              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                11. Website Content (CMS)
               </h2>
 
-              <div className="space-y-3">
-                <label className="block font-bold">
+              <div className="space-y-3 font-bold">
+                <label className="block font-extrabold">
                   Admission Closed Message (English)
                 </label>
                 <textarea
@@ -1492,11 +2195,11 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       intakeClosedMessage: { ...s.intakeClosedMessage, en: e.target.value }
                     }))
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-black/20 bg-[#F7F5EF]/40"
+                  className="w-full px-3 py-2 rounded-xl border border-black/25 bg-[#F7F5EF]/50"
                 />
 
-                <label className="block font-bold">
-                  Admission Closed Message (Tamil)
+                <label className="block font-extrabold">
+                  Admission Closed Message (Tamil / தமிழ்)
                 </label>
                 <textarea
                   rows={2}
@@ -1507,11 +2210,11 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       intakeClosedMessage: { ...s.intakeClosedMessage, ta: e.target.value }
                     }))
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-black/20 bg-[#F7F5EF]/40"
+                  className="w-full px-3 py-2 rounded-xl border border-black/25 bg-[#F7F5EF]/50"
                 />
 
-                <label className="block font-bold">
-                  Admission Closed Message (Arabic)
+                <label className="block font-extrabold">
+                  Admission Closed Message (Arabic / العربية)
                 </label>
                 <textarea
                   rows={2}
@@ -1522,13 +2225,12 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       intakeClosedMessage: { ...s.intakeClosedMessage, ar: e.target.value }
                     }))
                   }
-                  className="w-full px-3 py-2 rounded-xl border border-black/20 bg-[#F7F5EF]/40"
+                  className="w-full px-3 py-2 rounded-xl border border-black/25 bg-[#F7F5EF]/50"
                 />
               </div>
 
-              {/* Optional Statistics Section (Hidden on public site until enabled) */}
               <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 space-y-3">
-                <label className="flex items-center gap-2 font-bold">
+                <label className="flex items-center gap-2 font-extrabold">
                   <input
                     type="checkbox"
                     checked={settings.optionalStatsEnabled}
@@ -1536,7 +2238,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       setSettings((s) => ({ ...s, optionalStatsEnabled: e.target.checked }))
                     }
                   />
-                  <span>Display Verified Institutional Statistics on Homepage (Hidden when unchecked)</span>
+                  <span>Display Verified Institutional Statistics on Homepage</span>
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input
@@ -1548,8 +2250,8 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                         optionalStats: { ...s.optionalStats, foundedYear: e.target.value }
                       }))
                     }
-                    placeholder="Founded Year (e.g. 2002)"
-                    className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                    placeholder="Founded Year"
+                    className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                   />
                   <input
                     type="text"
@@ -1561,7 +2263,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       }))
                     }
                     placeholder="Verified Student Count"
-                    className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                    className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                   />
                   <input
                     type="text"
@@ -1573,7 +2275,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       }))
                     }
                     placeholder="Verified Staff Count"
-                    className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                    className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                   />
                 </div>
               </div>
@@ -1582,18 +2284,18 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
           {/* MODULE 12: LANGUAGES & TRANSLATIONS */}
           {activeModule === 'translations' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-5 text-xs">
-              <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-5 text-xs">
+              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 12. Trilingual Dictionary Editor (English, Tamil, Arabic RTL)
               </h2>
               {(['en', 'ta', 'ar'] as LanguageCode[]).map((lng) => (
                 <div key={lng} className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 space-y-2">
-                  <div className="font-bold uppercase text-[#123C32] dark:text-[#B8A16A]">
+                  <div className="font-extrabold uppercase text-[#123C32] dark:text-[#B8A16A]">
                     Language: {lng.toUpperCase()}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] mb-1">Hero Title</label>
+                      <label className="block text-[11px] font-extrabold mb-1">Hero Title</label>
                       <input
                         type="text"
                         value={translationsState[lng].hero.title}
@@ -1606,11 +2308,11 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             }
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-xl border border-black/20 bg-white"
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] mb-1">Tagline</label>
+                      <label className="block text-[11px] font-extrabold mb-1">Tagline</label>
                       <input
                         type="text"
                         value={translationsState[lng].tagline}
@@ -1623,7 +2325,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             }
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-xl border border-black/20 bg-white"
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                       />
                     </div>
                   </div>
@@ -1634,8 +2336,8 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
           {/* MODULE 13: STAFF & USERS WITH ROLES (RBAC) */}
           {activeModule === 'staff' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-5 text-xs">
-              <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-5 text-xs">
+              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
                 13. Staff & Users Role-Based Access Control (RBAC)
               </h2>
               <form
@@ -1664,19 +2366,19 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   value={staffName}
                   onChange={(e) => setStaffName(e.target.value)}
                   placeholder="Staff Name *"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
                 />
                 <input
                   type="email"
                   value={staffEmail}
                   onChange={(e) => setStaffEmail(e.target.value)}
                   placeholder="Email *"
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white font-mono"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
                 />
                 <select
                   value={staffRoleNew}
                   onChange={(e) => setStaffRoleNew(e.target.value as StaffRole)}
-                  className="px-3 py-2 rounded-xl border border-black/20 bg-white font-bold"
+                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
                 >
                   {ALL_ROLES.map((r) => (
                     <option key={r} value={r}>{r}</option>
@@ -1684,7 +2386,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                 </select>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-bold"
+                  className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
                 >
                   + Add Staff User
                 </button>
@@ -1694,13 +2396,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                 {staffAccounts.map((st) => (
                   <div
                     key={st.id}
-                    className="p-3.5 rounded-2xl border border-black/10 flex justify-between items-center"
+                    className="p-3.5 rounded-2xl border border-black/15 flex justify-between items-center font-bold"
                   >
                     <div>
-                      <div className="font-bold text-[#123C32] dark:text-[#F7F5EF]">
+                      <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
                         {st.name} — <span className="text-[#B8A16A]">{st.role}</span>
                       </div>
-                      <div className="font-mono text-black/60">{st.email} • 2FA: {st.twoFactorEnabled ? 'Enabled' : 'Optional'}</div>
+                      <div className="font-mono text-black/70">{st.email}</div>
                     </div>
                   </div>
                 ))}
@@ -1708,50 +2410,50 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
             </div>
           )}
 
-          {/* MODULE 14: WEBSITE SETTINGS, AUDIT LOG, NOTIFICATION LOG & UBUNTU 24.04 SERVER CONFIGS */}
+          {/* MODULE 14: WEBSITE SETTINGS, AUDIT LOG & SERVER CONFIGS */}
           {activeModule === 'settings' && (
             <div className="space-y-6 text-xs">
-              <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-4">
-                <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                  14. Website Settings, Notification Credentials & Audit Log
+              <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-4">
+                <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  14. Website Settings, Notification Log & Security Audit Log
                 </h2>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block font-semibold mb-1">Official Phone</label>
+                    <label className="block font-extrabold mb-1">Official Phone</label>
                     <input
                       type="text"
                       value={settings.phone}
                       onChange={(e) => setSettings((s) => ({ ...s, phone: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-black/20 font-mono"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 font-mono font-bold"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold mb-1">Official WhatsApp</label>
+                    <label className="block font-extrabold mb-1">Official WhatsApp</label>
                     <input
                       type="text"
                       value={settings.whatsapp}
                       onChange={(e) => setSettings((s) => ({ ...s, whatsapp: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-black/20 font-mono"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 font-mono font-bold"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold mb-1">Official Email</label>
+                    <label className="block font-extrabold mb-1">Official Email</label>
                     <input
                       type="text"
                       value={settings.email}
                       onChange={(e) => setSettings((s) => ({ ...s, email: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl border border-black/20 font-mono"
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 font-mono font-bold"
                     />
                   </div>
                 </div>
 
                 {/* Notification Delivery Log */}
-                <div className="pt-4 border-t border-black/10 space-y-2">
-                  <div className="font-bold text-sm text-[#123C32] dark:text-[#F7F5EF]">
-                    Notification Delivery Log (Email / SMS / WhatsApp)
+                <div className="pt-4 border-t border-black/15 space-y-2">
+                  <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                    Notification Log
                   </div>
-                  {notificationLogs.map((nl) => (
+                  {notificationLogs.slice(0, 6).map((nl) => (
                     <div
                       key={nl.id}
                       className="p-3 rounded-xl bg-[#F7F5EF] dark:bg-black/20 font-mono text-[11px] flex flex-wrap justify-between gap-2"
@@ -1759,7 +2461,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       <span>
                         [{nl.timestamp}] <strong>{nl.channel}</strong> → {nl.recipient}: {nl.subject}
                       </span>
-                      <span className="text-amber-800 dark:text-amber-400 font-bold">
+                      <span className="text-amber-800 dark:text-amber-400 font-extrabold">
                         {nl.status}
                       </span>
                     </div>
@@ -1767,8 +2469,8 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                 </div>
 
                 {/* Security Audit Log */}
-                <div className="pt-4 border-t border-black/10 space-y-2">
-                  <div className="font-bold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                <div className="pt-4 border-t border-black/15 space-y-2">
+                  <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
                     Security & Admin Action Audit Log
                   </div>
                   {auditLogs.slice(0, 8).map((al) => (
@@ -1782,12 +2484,12 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                 </div>
               </div>
 
-              {/* Production Ubuntu 24.04 & Laravel 11 Server Configurations Explorer */}
-              <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border border-[#123C32]/15 space-y-4">
+              {/* Production Server Configurations Explorer */}
+              <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-4">
                 <div className="flex items-center gap-2">
                   <Server className="w-5 h-5 text-[#B8A16A]" />
-                  <h3 className="text-lg font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                    Production Server Configs & Scripts (`sirajiyya-ac.lk` — Ubuntu 24.04 ARM64 & x86_64)
+                  <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                    Production Server Configs & Scripts (`sirajiyya-ac.lk`)
                   </h3>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1796,7 +2498,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       key={art.path}
                       type="button"
                       onClick={() => setSelectedArtifactIndex(idx)}
-                      className={`px-3 py-1.5 rounded-xl font-mono text-[11px] font-semibold ${
+                      className={`px-3 py-1.5 rounded-xl font-mono text-[11px] font-extrabold ${
                         selectedArtifactIndex === idx
                           ? 'bg-[#123C32] text-[#F7F5EF]'
                           : 'bg-[#F7F5EF] dark:bg-white/10 text-[#123C32] dark:text-white'
@@ -1809,10 +2511,10 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
                 {SERVER_DEPLOYMENT_ARTIFACTS[selectedArtifactIndex] && (
                   <div className="space-y-2">
-                    <div className="font-bold text-sm text-[#123C32] dark:text-[#B8A16A]">
+                    <div className="font-extrabold text-sm text-[#123C32] dark:text-[#B8A16A]">
                       {SERVER_DEPLOYMENT_ARTIFACTS[selectedArtifactIndex].title}
                     </div>
-                    <p className="text-black/65 dark:text-white/65">
+                    <p className="font-bold text-black/75 dark:text-white/75">
                       {SERVER_DEPLOYMENT_ARTIFACTS[selectedArtifactIndex].description}
                     </p>
                     <pre className="p-4 rounded-2xl bg-[#171917] text-[#F7F5EF] font-mono text-[11px] overflow-x-auto max-h-80">

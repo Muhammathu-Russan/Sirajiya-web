@@ -1,0 +1,709 @@
+
+}
+
+export interface MasooraItem {
+  id: string;
+  type: 'question' | 'announcement' | 'event' | 'completed_event' | 'appreciatio                                                                              n';
+  title: string;
+  body: string;
+  authorName: string;
+  authorRole: string;
+  answer?: string;
+  answeredBy?: string;
+  eventDate?: string;
+  status: 'approved' | 'pending' | 'hidden';
+  reportedCount: number;
+  createdAt: string;
+}
+
+export interface NewsArticle {
+  id: string;
+  title: Record<LanguageCode, string>;
+  summary: Record<LanguageCode, string>;
+  category: 'Admission' | 'Academic' | 'Event' | 'Announcement';
+  publishedAt: string;
+  published: boolean;
+}
+
+export interface StaffAccount {
+  id: string;
+  name: string;
+  email: string;
+  role: StaffRole;
+  twoFactorEnabled: boolean;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actor: string;
+  role: StaffRole;
+  action: string;
+  target: string;
+  timestamp: string;
+ubuntu@sirajiyya-live:~/design$ ^C
+ubuntu@sirajiyya-live:~/design$ mkdir -p ~/tools && cd ~/tools
+cat > export.mjs <<'EOF'
+// Turns the Gemini design's TypeScript data into plain JSON files
+// that Laravel can read. It only READS the design folder.
+import fs from 'node:fs';
+import path from 'node:path';
+
+const home = process.env.HOME;
+const designFile = path.join(process.env.DESIGN_DIR || path.join(home, 'design')                                                                              , 'src/data/initialTranslationsAndData.ts');
+const outDir = path.join(process.env.COLLEGE_DIR || path.join(home, 'college'),                                                                               'database/seed-data');
+
+const data = await import(designFile);
+fs.mkdirSync(outDir, { recursive: true });
+
+const files = {
+  settings: data.INITIAL_SETTINGS,
+  programmes: data.AUTHENTIC_PROGRAMMES,
+  news: data.INITIAL_NEWS,
+  translations: data.UI_TRANSLATIONS,
+  books: data.INITIAL_BOOKS,
+  masoora: data.INITIAL_MASOORA_ITEMS,
+};
+
+for (const [name, value] of Object.entries(files)) {
+  if (value === undefined) {
+    console.log(`[WARN] ${name}: not found in the design file`);
+    continue;
+  }
+  fs.writeFileSync(path.join(outDir, `${name}.json`), JSON.stringify(value, null                                                                              , 2));
+}
+console.log(`[OK] JSON files written to ${outDir}\n`);
+
+// ---- A short summary (secret-looking values are hidden) -----------------
+const secret = /key|token|secret|pass/i;
+const show = (k, v) => {
+  if (secret.test(k)) return '(hidden)';
+  const text = typeof v === 'string' ? v : JSON.stringify(v);
+  return text.length > 70 ? text.slice(0, 70) + '...' : text;
+npx tsx export.mjsit --no-fund.books ?? []).length} | masoora items: ${(files.ma
+
+added 3 packages in 5s
+[OK] JSON files written to /home/ubuntu/college/database/seed-data
+
+== SETTINGS (top-level keys) ==
+collegeName [object] {"en":"Sirajiyya Arabic College","ta":"ஸிராஜிய்யா அரபுக் கல்லூ                                                                              ரி","ar"...
+registrationNumber [string] MRCA/13/1/AC/135
+address [object] {"en":"No. 494, Siraj Nagar, Thampalakamam, 31314, Trincomalee,                                                                               Sri La...
+phone [string] 075 888 8127
+whatsapp [string] +94 75 888 8127
+email [string] sirajiyya2002@gmail.com
+openingHours [object] {"en":"Always open","ta":"எப்போதும் திறந்திருக்கும்","ar":"مفتو                                                                              ح دائما...
+intakeOpen [boolean] true
+intakeOpenDate [string] 2026-10-15
+intakeCloseDate [string] 2027-01-31
+intakeBannerText [object] {"en":"Admissions Intake Open for Hifl (Hifz) & Kitab                                                                               (Shareeah) Progr...
+intakeClosedMessage [object] {"en":"Online admissions are currently closed. When                                                                               the next academic ...
+programmeFees [object] {"Hifl":4500,"Shareeah":5000}
+optionalStatsEnabled [boolean] false
+optionalStats [object] {"foundedYear":"","studentCount":"","staffCount":""}
+socialLinks [object] {"facebook":"https://facebook.com","youtube":"https://youtu                                                                              be.com","wh...
+bankDetails [object] {"bankName":"Bank of Ceylon / Amana Bank (Official College                                                                               Account)","...
+integrations [object] {"smtpConfigured":false,"smsGatewayConfigured":false,"what                                                                              sappApiConfi...
+
+== PROGRAMMES ==
+Hifl | code=SAC-HIFL | Hifl (Hifz) — Sacred Qur’an Memorisation | fee=4500
+Shareeah | code=SAC-KITAB | Kitab (Shareeah) — Islamic Jurisprudence & Arabic Sc                                                                              iences | fee=5000
+
+== NEWS ==
+news-1 | Admission | published=true | Admissions Open for Hifl (Hifz) and Kitab                                                                               (Shareeah) Programmes
+news-2 | Academic | published=true | Digital Library & Masoora Community Portal                                                                               Launched
+
+== TRANSLATIONS ==
+en: 31 texts | top keys: dir, collegeName, collegeSubtitle, tagline, nav, hero,                                                                               admission, feePortal
+ta: 31 texts | top keys: dir, collegeName, collegeSubtitle, tagline, nav, hero,                                                                               admission, feePortal
+ar: 31 texts | top keys: dir, collegeName, collegeSubtitle, tagline, nav, hero,                                                                               admission, feePortal
+No keys contain a dot (good).
+
+books: 4 | masoora items: 5
+ubuntu@sirajiyya-live:~/tools$ cd ~/college
+
+cat > database/migrations/2026_11_02_000300_create_college_cms_and_portal_tables                                                                              .php <<'EOF'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        Schema::create('college_kv_store', function (Blueprint $table) {
+            $table->string('key')->primary();
+            $table->jsonb('value');
+            $table->timestamps();
+        });
+
+        Schema::create('admission_applications', function (Blueprint $table) {
+            $table->id();
+            $table->string('reference_no')->unique();
+            $table->string('full_name');
+            $table->date('dob');
+            $table->unsignedSmallInteger('age');
+            $table->string('preferred_section', 32);
+            $table->string('nic_or_postal_id', 64);
+            $table->string('telephone', 32);
+            $table->string('whatsapp', 32)->nullable();
+            $table->string('status', 32)->default('New application');
+            $table->jsonb('payload');
+            $table->timestamps();
+        });
+
+        Schema::create('students', function (Blueprint $table) {
+            $table->id();
+            $table->string('student_id')->unique();
+            $table->string('full_name');
+            $table->string('nic_or_postal_id', 64)->index();
+            $table->date('dob');
+            $table->string('programme', 32);
+php artisan db:seed --class=Database\\Seeders\\CollegeContentSeeder --force, 'ma
+
+   INFO  Running migrations.
+
+  2026_11_02_000300_create_college_cms_and_portal_tables ........ 63.38ms DONE
+
+
+   INFO  Seeding database.
+
+ubuntu@sirajiyya-live:~/college$ cd ~/college
+
+cat >> routes/api.php <<'EOF'
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/public/bootstrap', function () {
+    $rows = DB::table('college_kv_store')->get()->keyBy('key');
+    $decode = fn ($k) => isset($rows[$k]) ? json_decode($rows[$k]->value, true)                                                                               : null;
+
+    return response()->json([
+        'settings' => $decode('settings'),
+        'programmes' => $decode('programmes'),
+        'news' => $decode('news'),
+        'translations' => $decode('translations'),
+        'books' => $decode('books'),
+        'masoora' => $decode('masoora'),
+    ]);
+});
+EOF
+
+cat > routes/web.php <<'EOF'
+<?php
+
+use Illuminate\Support\Facades\Route;
+
+Route::get('/{any?}', function () {
+    $spaPath = public_path('spa.html');
+    if (file_exists($spaPath)) {
+        return response()->file($spaPath, ['Content-Type' => 'text/html; charset                                                                              =UTF-8']);
+    }
+    return view('welcome');
+})->where('any', '^(?!api).*$');
+EOF
+ubuntu@sirajiyya-live:~/college$ cd ~/college
+
+cat >> routes/api.php <<'EOF'
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/public/bootstrap', function () {
+    $rows = DB::table('college_kv_store')->get()->keyBy('key');
+    $decode = fn ($k) => isset($rows[$k]) ? json_decode($rows[$k]->value, true)                                                                               : null;
+
+    return response()->json([
+        'settings' => $decode('settings'),
+        'programmes' => $decode('programmes'),
+        'news' => $decode('news'),
+        'translations' => $decode('translations'),
+        'books' => $decode('books'),
+        'masoora' => $decode('masoora'),
+    ]);
+});
+EOF
+
+cat > routes/web.php <<'EOF'
+<?php
+
+use Illuminate\Support\Facades\Route;
+
+Route::get('/{any?}', function () {
+    $spaPath = public_path('spa.html');
+    if (file_exists($spaPath)) {
+        return response()->file($spaPath, ['Content-Type' => 'text/html; charset                                                                              =UTF-8']);
+    }
+    return view('welcome');
+})->where('any', '^(?!api).*$');
+EOF
+ubuntu@sirajiyya-live:~/college$ # 1. Build the React frontend in ~/design
+cd ~/design
+export NODE_OPTIONS="--max-old-space-size=1536"
+npm install --no-audit --no-fund
+npm run build
+
+# 2. Copy compiled frontend assets into ~/college/public
+cp -r ~/design/dist/assets ~/college/public/
+cp -r ~/design/public/assets ~/college/public/ 2>/dev/null || true
+cp ~/design/dist/index.html ~/college/public/spa.html
+
+# 3. Copy ~/college into the live Nginx directory /var/www/sirajiyya-ac.lk
+sudo rsync -a --delete \
+  --exclude='.git' \
+  ~/college/ /var/www/sirajiyya-ac.lk/
+
+# 4. Set ownership & permissions for www-data
+sudo chown -R www-data:www-data /var/www/sirajiyya-ac.lk
+sudo chmod -R 750 /var/www/sirajiyya-ac.lk
+sudo chmod -R 770 /var/www/sirajiyya-ac.lk/storage /var/www/sirajiyya-ac.lk/boot                                                                              strap/cache
+sudo chmod 640 /var/www/sirajiyya-ac.lk/.env
+
+# 5. Cache Laravel config & routes in production and restart services
+cd /var/www/sirajiyya-ac.lk
+sudo -u www-data php artisan config:cache
+sudo -u www-data php artisan route:cache
+sudo systemctl restart php8.3-fpm
+sudo systemctl reload nginx
+sudo supervisorctl restart sirajiyya-worker:*
+
+# 6. Run the health check!
+sudo /opt/sirajiyya/health-check.sh
+npm error code ERESOLVE
+npm error ERESOLVE could not resolve
+npm error
+npm error While resolving: vite@8.3.5
+npm error Found: esbuild@0.25.12
+npm error node_modules/esbuild
+npm error   dev esbuild@"^0.25.0" from the root project
+npm error
+npm error Could not resolve dependency:
+npm error peerOptional esbuild@"^0.27.0 || ^0.28.0" from vite@8.3.5
+npm error node_modules/vite
+npm error   vite@"^8.3.0" from the root project
+npm error   peer vite@"^5.2.0 || ^6 || ^7 || ^8" from @tailwindcss/vite@4.3.3
+npm error   node_modules/@tailwindcss/vite
+npm error     @tailwindcss/vite@"^4.3.3" from the root project
+npm error   1 more (@vitejs/plugin-react)
+npm error
+npm error Conflicting peer dependency: esbuild@0.28.2
+npm error node_modules/esbuild
+npm error   peerOptional esbuild@"^0.27.0 || ^0.28.0" from vite@8.3.5
+npm error   node_modules/vite
+npm error     vite@"^8.3.0" from the root project
+npm error     peer vite@"^5.2.0 || ^6 || ^7 || ^8" from @tailwindcss/vite@4.3.3
+npm error     node_modules/@tailwindcss/vite
+npm error       @tailwindcss/vite@"^4.3.3" from the root project
+npm error     1 more (@vitejs/plugin-react)
+npm error
+npm error Fix the upstream dependency conflict, or retry
+npm error this command with --force or --legacy-peer-deps
+npm error to accept an incorrect (and potentially broken) dependency resolution.
+npm error
+npm error
+npm error For a full report see:
+npm error /home/ubuntu/.npm/_logs/2026-11-02T07_05_57_946Z-eresolve-report.txt
+npm error A complete log of this run can be found in: /home/ubuntu/.npm/_logs/20                                                                              26-11-02T07_05_57_946Z-debug-0.log
+
+> react-example@0.0.0 build
+> vite build
+
+sh: 1: vite: not found
+cp: cannot stat '/home/ubuntu/design/dist/assets': No such file or directory
+cp: cannot stat '/home/ubuntu/design/dist/index.html': No such file or directory
+-bash: cd: /var/www/sirajiyya-ac.lk: Permission denied
+Could not open input file: artisan
+Could not open input file: artisan
+sirajiyya-worker:sirajiyya-worker_00: ERROR (spawn error)
+=== Health check: sirajiyya-ac.lk ===
+[OK]   Nginx is running
+[OK]   PHP 8.3-FPM is running
+[OK]   PostgreSQL is running
+[OK]   Supervisor is running
+[OK]   Fail2ban is running
+sirajiyya-worker:sirajiyya-worker_00   BACKOFF   Exited too quickly (process log                                                                               may have details)
+[INFO] Website answered with HTTP code: 500
+--- Disk ---
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1        45G  7.4G   37G  17% /
+--- Memory ---
+               total        used        free      shared  buff/cache   available
+Mem:           952Mi       363Mi        34Mi        45Mi       626Mi       588Mi
+Swap:          4.0Gi        37Mi       4.0Gi
+--- Latest backups ---
+ubuntu@sirajiyya-live:~/design$
+Network error: Software caused connection abort
+
+────────────────────────────────────────────────────────────────────────────────
+
+Session stopped
+    - Press <Return> to exit tab
+    - Press R to restart session
+    - Press S to save terminal output to file
+Authenticating with public key "sirajiyya-live"
+    ┌──────────────────────────────────────────────────────────────────────┐
+    │                 • MobaXterm Personal Edition v24.2 •                 │
+    │               (SSH client, X server and network tools)               │
+    │                                                                      │
+    │ ⮞ SSH session to ubuntu@68.233.99.254                                │
+    │   • Direct SSH      :  ✓                                             │
+    │   • SSH compression :  ✓                                             │
+    │   • SSH-browser     :  ✓                                             │
+    │   • X11-forwarding  :  ✓  (remote display is forwarded through SSH)  │
+    │                                                                      │
+    │ ⮞ For more info, ctrl+click on help or visit our website.            │
+    └──────────────────────────────────────────────────────────────────────┘
+
+Welcome to Ubuntu 24.04.5 LTS (GNU/Linux 7.0.0-1013-oracle x86_64)
+
+ * Documentation:  https://help.ubuntu.com
+ * Management:     https://landscape.canonical.com
+ * Support:        https://ubuntu.com/pro
+
+ System information as of Mon Nov  2 12:48:28 +0530 2026
+
+  System load:  0.11               Processes:             154
+  Usage of /:   16.6% of 44.07GB   Users logged in:       1
+  Memory usage: 38%                IPv4 address for ens3: 10.0.1.191
+  Swap usage:   0%
+
+ * Canonical Workshop gives developers fast, composable, reproducible, and
+   secure developer environments that are perfect for agentic workflows.
+
+   https://ubuntu.com/workshop
+
+Expanded Security Maintenance for Applications is not enabled.
+
+1 update can be applied immediately.
+1 of these updates is a standard security update.
+To see these additional updates run: apt list --upgradable
+
+6 additional security updates can be applied with ESM Apps.
+Learn more about enabling ESM Apps service at https://ubuntu.com/esm
+
+New release '26.04.1 LTS' available.
+Run 'do-release-upgrade' to upgrade to it.
+
+
+Last login: Mon Nov  2 12:14:56 2026 from 223.224.21.40
+ubuntu@sirajiyya-live:~$ # 1. Build the React frontend in ~/design
+cd ~/design
+export NODE_OPTIONS="--max-old-space-size=1536"
+npm install --no-audit --no-fund
+npm run build
+
+# 2. Copy compiled frontend assets into ~/college/public
+cp -r ~/design/dist/assets ~/college/public/
+cp -r ~/design/public/assets ~/college/public/ 2>/dev/null || true
+cp ~/design/dist/index.html ~/college/public/spa.html
+
+# 3. Copy ~/college into the live Nginx directory /var/www/sirajiyya-ac.lk
+sudo rsync -a --delete \
+  --exclude='.git' \
+  ~/college/ /var/www/sirajiyya-ac.lk/
+
+# 4. Set ownership & permissions for www-data
+sudo chown -R www-data:www-data /var/www/sirajiyya-ac.lk
+sudo chmod -R 750 /var/www/sirajiyya-ac.lk
+sudo chmod -R 770 /var/www/sirajiyya-ac.lk/storage /var/www/sirajiyya-ac.lk/boot                                                                              strap/cache
+sudo chmod 640 /var/www/sirajiyya-ac.lk/.env
+
+# 5. Cache Laravel config & routes in production and restart services
+cd /var/www/sirajiyya-ac.lk
+sudo -u www-data php artisan config:cache
+sudo -u www-data php artisan route:cache
+sudo systemctl restart php8.3-fpm
+sudo systemctl reload nginx
+sudo supervisorctl restart sirajiyya-worker:*
+
+# 6. Run the health check!
+sudo /opt/sirajiyya/health-check.sh
+npm error code ERESOLVE
+npm error ERESOLVE could not resolve
+npm error
+npm error While resolving: vite@8.3.5
+npm error Found: esbuild@0.25.12
+npm error node_modules/esbuild
+npm error   dev esbuild@"^0.25.0" from the root project
+npm error
+npm error Could not resolve dependency:
+npm error peerOptional esbuild@"^0.27.0 || ^0.28.0" from vite@8.3.5
+npm error node_modules/vite
+npm error   vite@"^8.3.0" from the root project
+npm error   peer vite@"^5.2.0 || ^6 || ^7 || ^8" from @tailwindcss/vite@4.3.3
+npm error   node_modules/@tailwindcss/vite
+npm error     @tailwindcss/vite@"^4.3.3" from the root project
+npm error   1 more (@vitejs/plugin-react)
+npm error
+npm error Conflicting peer dependency: esbuild@0.28.2
+npm error node_modules/esbuild
+npm error   peerOptional esbuild@"^0.27.0 || ^0.28.0" from vite@8.3.5
+npm error   node_modules/vite
+npm error     vite@"^8.3.0" from the root project
+npm error     peer vite@"^5.2.0 || ^6 || ^7 || ^8" from @tailwindcss/vite@4.3.3
+npm error     node_modules/@tailwindcss/vite
+npm error       @tailwindcss/vite@"^4.3.3" from the root project
+npm error     1 more (@vitejs/plugin-react)
+npm error
+npm error Fix the upstream dependency conflict, or retry
+npm error this command with --force or --legacy-peer-deps
+npm error to accept an incorrect (and potentially broken) dependency resolution.
+npm error
+npm error
+npm error For a full report see:
+npm error /home/ubuntu/.npm/_logs/2026-11-02T07_18_39_109Z-eresolve-report.txt
+npm error A complete log of this run can be found in: /home/ubuntu/.npm/_logs/20                                                                              26-11-02T07_18_39_109Z-debug-0.log
+
+> react-example@0.0.0 build
+> vite build
+
+sh: 1: vite: not found
+cp: cannot stat '/home/ubuntu/design/dist/assets': No such file or directory
+cp: cannot stat '/home/ubuntu/design/dist/index.html': No such file or directory
+-bash: cd: /var/www/sirajiyya-ac.lk: Permission denied
+Could not open input file: artisan
+Could not open input file: artisan
+sirajiyya-worker:sirajiyya-worker_00: ERROR (spawn error)
+=== Health check: sirajiyya-ac.lk ===
+[OK]   Nginx is running
+[OK]   PHP 8.3-FPM is running
+[OK]   PostgreSQL is running
+[OK]   Supervisor is running
+[OK]   Fail2ban is running
+sirajiyya-worker:sirajiyya-worker_00   BACKOFF   Exited too quickly (process log                                                                               may have details)
+[INFO] Website answered with HTTP code: 500
+--- Disk ---
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1        45G  7.4G   37G  17% /
+--- Memory ---
+               total        used        free      shared  buff/cache   available
+Mem:           952Mi       336Mi       136Mi        33Mi       540Mi       615Mi
+Swap:          4.0Gi        55Mi       3.9Gi
+--- Latest backups ---
+ubuntu@sirajiyya-live:~/design$ ^C
+ubuntu@sirajiyya-live:~/design$
+Network error: Software caused connection abort
+
+────────────────────────────────────────────────────────────────────────────────
+
+Session stopped
+    - Press <Return> to exit tab
+    - Press R to restart session
+    - Press S to save terminal output to file
+Authenticating with public key "sirajiyya-live"
+    ┌──────────────────────────────────────────────────────────────────────┐
+    │                 • MobaXterm Personal Edition v24.2 •                 │
+    │               (SSH client, X server and network tools)               │
+    │                                                                      │
+    │ ⮞ SSH session to ubuntu@68.233.99.254                                │
+    │   • Direct SSH      :  ✓                                             │
+    │   • SSH compression :  ✓                                             │
+    │   • SSH-browser     :  ✓                                             │
+    │   • X11-forwarding  :  ✓  (remote display is forwarded through SSH)  │
+    │                                                                      │
+    │ ⮞ For more info, ctrl+click on help or visit our website.            │
+    └──────────────────────────────────────────────────────────────────────┘
+
+Welcome to Ubuntu 24.04.5 LTS (GNU/Linux 7.0.0-1013-oracle x86_64)
+
+ * Documentation:  https://help.ubuntu.com
+ * Management:     https://landscape.canonical.com
+ * Support:        https://ubuntu.com/pro
+
+ System information as of Mon Nov  2 12:51:03 +0530 2026
+
+  System load:  0.66               Processes:             171
+  Usage of /:   16.4% of 44.07GB   Users logged in:       1
+  Memory usage: 47%                IPv4 address for ens3: 10.0.1.191
+  Swap usage:   1%
+
+ * Canonical Workshop gives developers fast, composable, reproducible, and
+   secure developer environments that are perfect for agentic workflows.
+
+   https://ubuntu.com/workshop
+
+Expanded Security Maintenance for Applications is not enabled.
+
+1 update can be applied immediately.
+1 of these updates is a standard security update.
+To see these additional updates run: apt list --upgradable
+
+6 additional security updates can be applied with ESM Apps.
+Learn more about enabling ESM Apps service at https://ubuntu.com/esm
+
+New release '26.04.1 LTS' available.
+Run 'do-release-upgrade' to upgrade to it.
+
+
+Last login: Mon Nov  2 12:48:32 2026 from 223.224.21.40
+ubuntu@sirajiyya-live:~$ sudo ENABLE_LETSENCRYPT=true bash ~/install-sirajiyya-s                                                                              erver.sh
+==============================================================================
+ Sirajiyya Arabic College (sirajiyya-ac.lk) - Server Installer
+ OS / CPU  : Ubuntu 24.04.5 LTS / x86_64
+ App folder: /var/www/sirajiyya-ac.lk
+ Backups   : /var/backups/sirajiyya-ac.lk
+==============================================================================
+[1/11] Timezone and swap...
+[2/11] Installing packages (this can take several minutes)...
+Hit:1 http://ap-hyderabad-1-ad-1.clouds.archive.ubuntu.com/ubuntu noble InReleas                                                                              e
+Hit:2 https://deb.nodesource.com/node_20.x nodistro InRelease
+Hit:3 http://security.ubuntu.com/ubuntu noble-security InRelease
+Hit:4 http://ap-hyderabad-1-ad-1.clouds.archive.ubuntu.com/ubuntu noble-updates                                                                               InRelease
+Hit:5 http://ap-hyderabad-1-ad-1.clouds.archive.ubuntu.com/ubuntu noble-backport                                                                              s InRelease
+Reading package lists... Done
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done
+curl is already the newest version (8.5.0-2ubuntu10.16).
+ca-certificates is already the newest version (20260816ubuntu0.24.04.1).
+gnupg is already the newest version (2.4.4-2ubuntu17.6).
+unzip is already the newest version (6.0-28ubuntu4.1).
+git is already the newest version (1:2.43.0-1ubuntu7.4).
+acl is already the newest version (2.3.2-1build1.1).
+openssl is already the newest version (3.0.13-0ubuntu3.16).
+lsb-release is already the newest version (12.0-2).
+0 upgraded, 0 newly installed, 0 to remove and 1 not upgraded.
+2026-11-02 12:51:34 - Installing pre-requisites
+Hit:1 https://deb.nodesource.com/node_20.x nodistro InRelease
+Hit:2 http://ap-hyderabad-1-ad-1.clouds.archive.ubuntu.com/ubuntu noble InReleas                                                                              e
+Hit:3 http://security.ubuntu.com/ubuntu noble-security InRelease
+Hit:4 http://ap-hyderabad-1-ad-1.clouds.archive.ubuntu.com/ubuntu noble-updates                                                                               InRelease
+Hit:5 http://ap-hyderabad-1-ad-1.clouds.archive.ubuntu.com/ubuntu noble-backport                                                                              s InRelease
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done
+1 package can be upgraded. Run 'apt list --upgradable' to see it.
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done
+apt-transport-https is already the newest version (2.8.3).
+ca-certificates is already the newest version (20260816ubuntu0.24.04.1).
+curl is already the newest version (8.5.0-2ubuntu10.16).
+gnupg is already the newest version (2.4.4-2ubuntu17.6).
+0 upgraded, 0 newly installed, 0 to remove and 1 not upgraded.
+Hit:1 https://deb.nodesource.com/node_20.x nodistro InRelease
+Hit:2 http://security.ubuntu.com/ubuntu noble-security InRelease
+Hit:3 http://ap-hyderabad-1-ad-1.clouds.archive.ubuntu.com/ubuntu noble InReleas                                                                              e
+Hit:4 http://ap-hyderabad-1-ad-1.clouds.archive.ubuntu.com/ubuntu noble-updates                                                                               InRelease
+Hit:5 http://ap-hyderabad-1-ad-1.clouds.archive.ubuntu.com/ubuntu noble-backport                                                                              s InRelease
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done
+1 package can be upgraded. Run 'apt list --upgradable' to see it.
+2026-11-02 12:52:29 - Repository configured successfully.
+2026-11-02 12:52:29 - To install Node.js, run: apt install nodejs -y
+2026-11-02 12:52:29 - You can use N|solid Runtime as a node.js alternative
+2026-11-02 12:52:29 - To install N|solid Runtime, run: apt install nsolid -y
+
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done
+nginx is already the newest version (1.24.0-2ubuntu7.19).
+postgresql-16 is already the newest version (16.15-0ubuntu0.24.04.1).
+postgresql-client-16 is already the newest version (16.15-0ubuntu0.24.04.1).
+php8.3-fpm is already the newest version (8.3.6-0ubuntu0.24.04.13).
+php8.3-cli is already the newest version (8.3.6-0ubuntu0.24.04.13).
+php8.3-pgsql is already the newest version (8.3.6-0ubuntu0.24.04.13).
+php8.3-mbstring is already the newest version (8.3.6-0ubuntu0.24.04.13).
+php8.3-xml is already the newest version (8.3.6-0ubuntu0.24.04.13).
+php8.3-curl is already the newest version (8.3.6-0ubuntu0.24.04.13).
+php8.3-zip is already the newest version (8.3.6-0ubuntu0.24.04.13).
+php8.3-gd is already the newest version (8.3.6-0ubuntu0.24.04.13).
+php8.3-intl is already the newest version (8.3.6-0ubuntu0.24.04.13).
+php8.3-bcmath is already the newest version (8.3.6-0ubuntu0.24.04.13).
+php8.3-opcache is already the newest version (8.3.6-0ubuntu0.24.04.13).
+composer is already the newest version (2.7.1-2).
+nodejs is already the newest version (20.20.2-1nodesource1).
+supervisor is already the newest version (4.2.5-1ubuntu0.1).
+certbot is already the newest version (2.9.0-1).
+python3-certbot-nginx is already the newest version (2.9.0-1).
+fail2ban is already the newest version (1.0.2-3ubuntu0.1).
+netfilter-persistent is already the newest version (1.0.20).
+0 upgraded, 0 newly installed, 0 to remove and 1 not upgraded.
+[3/11] Firewall (ports 22, 80, 443) and Fail2ban...
+Synchronizing state of fail2ban.service with SysV service script with /usr/lib/s                                                                              ystemd/systemd-sysv-install.
+Executing: /usr/lib/systemd/systemd-sysv-install enable fail2ban
+[4/11] Creating folders...
+[5/11] PostgreSQL database (sirajiyya_db) and user (sirajiyya_user)...
+Synchronizing state of postgresql.service with SysV service script with /usr/lib                                                                              /systemd/systemd-sysv-install.
+Executing: /usr/lib/systemd/systemd-sysv-install enable postgresql
+DO
+GRANT
+GRANT
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+[6/11] PHP-FPM pool...
+[02-Nov-2026 12:52:52] NOTICE: configuration file /etc/php/8.3/fpm/php-fpm.conf                                                                               test is successful
+Synchronizing state of php8.3-fpm.service with SysV service script with /usr/lib                                                                              /systemd/systemd-sysv-install.
+Executing: /usr/lib/systemd/systemd-sysv-install enable php8.3-fpm
+[7/11] Nginx...
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+Synchronizing state of nginx.service with SysV service script with /usr/lib/systemd/systemd-sysv-install.
+Executing: /usr/lib/systemd/systemd-sysv-install enable nginx
+Requesting HTTPS certificate for sirajiyya-ac.lk and www.sirajiyya-ac.lk...
+Saving debug log to /var/log/letsencrypt/letsencrypt.log
+Requesting a certificate for sirajiyya-ac.lk and www.sirajiyya-ac.lk
+
+Certbot failed to authenticate some domains (authenticator: nginx). The Certificate Authority reported these problems:
+  Domain: sirajiyya-ac.lk
+  Type:   dns
+  Detail: DNS problem: NXDOMAIN looking up A for sirajiyya-ac.lk - check that a DNS record exists for this domain; DNS problem: NXDOMAIN looking up AAAA for sirajiyya-ac.lk - check that a DNS record exists for this domain
+
+  Domain: www.sirajiyya-ac.lk
+  Type:   dns
+  Detail: DNS problem: NXDOMAIN looking up A for www.sirajiyya-ac.lk - check that a DNS record exists for this domain; DNS problem: NXDOMAIN looking up AAAA for www.sirajiyya-ac.lk - check that a DNS record exists for this domain
+
+Hint: The Certificate Authority failed to verify the temporary nginx configuration changes made by Certbot. Ensure the listed domains point to this nginx server and that it is accessible from the internet.
+
+Some challenges have failed.
+Ask for help or search for solutions at https://community.letsencrypt.org. See the logfile /var/log/letsencrypt/letsencrypt.log or re-run Certbot with -v for more details.
+[WARN] Certificate request failed. Check that BOTH sirajiyya-ac.lk and www.sirajiyya-ac.lk
+       point to this server's public IP, and that Oracle Cloud allows ports 80 and 443.
+[8/11] Supervisor queue workers...
+Synchronizing state of supervisor.service with SysV service script with /usr/lib/systemd/systemd-sysv-install.
+Executing: /usr/lib/systemd/systemd-sysv-install enable supervisor
+No config updates to processes
+[9/11] Cron and log rotation...
+[10/11] Writing helper scripts to /opt/sirajiyya...
+[11/11] Environment file...
+[OK] /var/www/sirajiyya-ac.lk/.env already exists - not changed.
+
+==============================================================================
+ SERVER SETUP FINISHED
+==============================================================================
+ Domain          : sirajiyya-ac.lk  (and www.sirajiyya-ac.lk)
+ App folder      : /var/www/sirajiyya-ac.lk
+ Settings file   : /var/www/sirajiyya-ac.lk/.env   (edit with: sudo nano /var/www/sirajiyya-ac.lk/.env)
+ Database / user : sirajiyya_db / sirajiyya_user   (password is inside .env)
+ Helper scripts  : /opt/sirajiyya  (deploy.sh, backup.sh, restore.sh, health-check.sh)
+
+ NEXT STEPS
+  1. Upload and unzip the project into /var/www/sirajiyya-ac.lk
+  2. First install:   sudo /opt/sirajiyya/deploy.sh --seed
+  3. Point DNS A records for sirajiyya-ac.lk and www.sirajiyya-ac.lk to this server's public IP
+     and allow ports 80 and 443 in the Oracle Cloud console (VCN Security List).
+  4. Turn on HTTPS:   sudo ENABLE_LETSENCRYPT=true bash /home/ubuntu/install-sirajiyya-server.sh
+  5. Check anytime:   sudo /opt/sirajiyya/health-check.sh
+==============================================================================
+=== Health check: sirajiyya-ac.lk ===
+[OK]   Nginx is running
+[OK]   PHP 8.3-FPM is running
+[OK]   PostgreSQL is running
+[OK]   Supervisor is running
+[OK]   Fail2ban is running
+sirajiyya-worker:sirajiyya-worker_00   FATAL     Exited too quickly (process log may have details)
+[INFO] Queue workers not running yet (normal until the project is deployed)
+[INFO] Website answered with HTTP code: 500
+--- Disk ---
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1        45G  7.4G   37G  17% /
+--- Memory ---
+               total        used        free      shared  buff/cache   available
+Mem:           952Mi       366Mi        51Mi        32Mi       593Mi       585Mi
+Swap:          4.0Gi        54Mi       3.9Gi
+--- Latest backups ---
+ubuntu@sirajiyya-live:~$
