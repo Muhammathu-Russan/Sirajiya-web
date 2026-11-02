@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Capture whatever JS/CSS asset names the live local server is currently referencing BEFORE we deploy
+OLD_SERVED_HTML=$(curl -skL http://127.0.0.1 -H "Host: sirajiyya-ac.lk" 2>/dev/null || true)
+OLD_SERVED_JS=$(echo "$OLD_SERVED_HTML" | grep -oE 'index-[A-Za-z0-9_-]+\.js' | head -n 1 || true)
+OLD_SERVED_CSS=$(echo "$OLD_SERVED_HTML" | grep -oE 'index-[A-Za-z0-9_-]+\.css' | head -n 1 || true)
+
 echo "=== [1/5] Updating Laravel PostgreSQL API & Web Routes (/home/ubuntu/college) ==="
 if [ -d "/home/ubuntu/college/routes" ]; then
 cat << 'PHP' > /home/ubuntu/college/routes/api.php
@@ -330,19 +335,45 @@ cd "$SCRIPT_DIR"
 rm -rf dist
 npm run build
 
-# Add cache-busting timestamp query parameter to JS/CSS assets inside dist/index.html
-BUILD_TS=$(date +%s)
-sed -i -E "s|(src=\"/assets/[^\"]+\.js)\"|\1?v=${BUILD_TS}\"|g" dist/index.html || true
-sed -i -E "s|(href=\"/assets/[^\"]+\.css)\"|\1?v=${BUILD_TS}\"|g" dist/index.html || true
+NEW_JS_FILE=$(basename "$(ls dist/assets/index-*.js | head -n 1)")
+NEW_CSS_FILE=$(basename "$(ls dist/assets/index-*.css | head -n 1)")
+echo " -> Newly built JS : $NEW_JS_FILE"
+echo " -> Newly built CSS: $NEW_CSS_FILE"
+
+# Also create backward-compatible copies under any previous asset names so cached HTML never 404s (no blank page!)
+for LEGACY_JS in "$OLD_SERVED_JS" "index-CCOnnCdu.js" "index-tLvS6Ldz.js" "index-CvwWyR8F.js" "index-Bb1CTIC-.js"; do
+  if [ -n "$LEGACY_JS" ] && [ "$LEGACY_JS" != "$NEW_JS_FILE" ]; then
+    cp -f "dist/assets/$NEW_JS_FILE" "dist/assets/$LEGACY_JS"
+  fi
+done
+
+if [ -n "$OLD_SERVED_CSS" ] && [ "$OLD_SERVED_CSS" != "$NEW_CSS_FILE" ]; then
+  cp -f "dist/assets/$NEW_CSS_FILE" "dist/assets/$OLD_SERVED_CSS"
+fi
 
 chown -R "${SUDO_USER:-ubuntu}:${SUDO_USER:-ubuntu}" "$SCRIPT_DIR" 2>/dev/null || true
 
 echo "=== [3/5] Discovering Active Web Roots & Syncing Built Frontend ==="
-echo " -> Active Nginx server_name / root / proxy_pass configuration:"
-grep -rnE "^\s*(server_name|root|proxy_pass)\s+" /etc/nginx/sites-enabled/ /etc/nginx/conf.d/ 2>/dev/null || true
+echo " -> Active Nginx configuration (following symlinks with -R):"
+grep -RnE "^\s*(server_name|root|proxy_pass|index|try_files)\s+" /etc/nginx/sites-enabled/ /etc/nginx/sites-available/ /etc/nginx/conf.d/ 2>/dev/null || true
 
-NGINX_ROOTS=$(grep -rhE "^\s*root\s+" /etc/nginx/ 2>/dev/null | awk '{print $2}' | tr -d ';' | sort -u || true)
-EXISTING_HTML_DIRS=$(find /var/www /home/ubuntu /usr/share/nginx -maxdepth 4 -name "index.html" \
+# Find any file on the system currently containing the old JS reference (e.g. index-CCOnnCdu.js)
+if [ -n "$OLD_SERVED_JS" ]; then
+  echo " -> Searching for files referencing $OLD_SERVED_JS:"
+  STALE_FILES=$(grep -RIl "$OLD_SERVED_JS" /var/www /home/ubuntu /usr/share/nginx /etc/nginx 2>/dev/null || true)
+  for SF in $STALE_FILES; do
+    echo "    Found stale reference in: $SF"
+    case "$SF" in
+      *.html|*.blade.php)
+        echo "    Overwriting $SF with fresh dist/index.html"
+        cp -f dist/index.html "$SF"
+        ;;
+    esac
+  done
+fi
+
+NGINX_ROOTS=$(grep -RhE "^\s*root\s+" /etc/nginx/sites-enabled/ /etc/nginx/sites-available/ /etc/nginx/conf.d/ 2>/dev/null | awk '{print $2}' | tr -d ';' | sort -u || true)
+EXISTING_HTML_DIRS=$(find /var/www /home/ubuntu /usr/share/nginx /srv /opt -maxdepth 5 -name "index.html" \
   -not -path "*/node_modules/*" \
   -not -path "$SCRIPT_DIR/*" \
   -exec dirname {} \; 2>/dev/null | sort -u || true)
@@ -357,9 +388,8 @@ for TARGET_DIR in $ALL_TARGETS; do
     esac
     SYNCED_LIST="$SYNCED_LIST $TARGET_DIR"
     echo " -> Syncing fresh dist/* to $TARGET_DIR"
-    rm -rf "$TARGET_DIR/assets"
+    mkdir -p "$TARGET_DIR/assets"
     cp -rf dist/* "$TARGET_DIR"/
-    # Remove any stray index.php or debian default html in static roots (except Laravel's /home/ubuntu/college/public)
     if [ "$TARGET_DIR" != "/home/ubuntu/college/public" ] && [ ! -f "$TARGET_DIR/../artisan" ]; then
       rm -f "$TARGET_DIR/index.php" "$TARGET_DIR/index.nginx-debian.html" "$TARGET_DIR/index.htm" 2>/dev/null || true
     fi
@@ -370,10 +400,10 @@ if [ -d "/home/ubuntu/college/resources/views" ]; then
   while IFS= read -r -d '' BLADE_FILE; do
     echo " -> Updating Laravel Blade view: $BLADE_FILE"
     cp -f dist/index.html "$BLADE_FILE"
-  done < <(find /home/ubuntu/college/resources/views -maxdepth 2 -name "*.blade.php" -print0 2>/dev/null)
+  done < <(find /home/ubuntu/college/resources/views -maxdepth 4 -name "*.blade.php" -print0 2>/dev/null)
 fi
 
-echo "=== [4/5] Clearing Laravel Cache & Restarting Services ==="
+echo "=== [4/5] Clearing Caches & Restarting Web Services ==="
 if [ -f "/home/ubuntu/college/artisan" ]; then
   rm -f /home/ubuntu/college/bootstrap/cache/routes*.php /home/ubuntu/college/bootstrap/cache/config.php 2>/dev/null || true
   rm -rf /home/ubuntu/college/storage/framework/views/*.php 2>/dev/null || true
@@ -382,6 +412,8 @@ if [ -f "/home/ubuntu/college/artisan" ]; then
   php /home/ubuntu/college/artisan config:clear || true
   php /home/ubuntu/college/artisan route:clear || true
 fi
+
+rm -rf /var/cache/nginx/* 2>/dev/null || true
 
 if command -v pm2 >/dev/null 2>&1; then
   pm2 restart all 2>/dev/null || true
@@ -394,7 +426,9 @@ systemctl restart php8.3-fpm || systemctl restart php8.2-fpm || systemctl restar
 echo "=== [5/5] Verifying Live Deployment ==="
 EXPECTED_JS=$(grep -oE 'index-[A-Za-z0-9_-]+\.js' dist/index.html | head -n 1 || true)
 LOCAL_SERVED_JS=$(curl -skL http://127.0.0.1 -H "Host: sirajiyya-ac.lk" | grep -oE 'index-[A-Za-z0-9_-]+\.js' | head -n 1 || true)
+ASSET_HTTP_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "http://127.0.0.1/assets/${LOCAL_SERVED_JS:-$EXPECTED_JS}" -H "Host: sirajiyya-ac.lk" || true)
 echo " -> Built JS Asset in dist/index.html : ${EXPECTED_JS:-unknown}"
 echo " -> Local Nginx Served JS Asset       : ${LOCAL_SERVED_JS:-unknown}"
+echo " -> HTTP Status of Served JS Asset    : ${ASSET_HTTP_CODE}"
 
 echo "=== SIRAJIYYA ARABIC COLLEGE SERVER UPDATED SUCCESSFULLY! ==="
