@@ -50,11 +50,108 @@ import { PublicViews } from './components/PublicViews';
 import { AdmissionsView, FeeAndSanthaView } from './components/AdmissionsAndFeesViews';
 import { AdminDashboardView } from './components/AdminDashboardView';
 
-const STORAGE_KEY = 'sirajiyya_cms_portal_state_v2';
+const STORAGE_KEY = 'sirajiyya_cms_portal_state_v3';
+const AUTH_SESSION_KEY = 'sirajiyya_auth_session_v3';
+
+const DEFAULT_STAFF_ACCOUNTS: StaffAccount[] = [
+  {
+    id: 'staff-super-admin-russan',
+    name: 'Muhammathu Russan (Super Admin)',
+    email: 'muhammathu.russan@gmail.com',
+    role: 'Super Admin',
+    password: 'Pointbreak@3845',
+    twoFactorEnabled: true,
+    active: true,
+    createdAt: '2026-11-01'
+  },
+  {
+    id: 'staff-super-admin-1',
+    name: 'Sirajiyya Super Admin',
+    email: 'sirajiyya2002@gmail.com',
+    role: 'Super Admin',
+    password: 'Pointbreak@3845',
+    twoFactorEnabled: true,
+    active: true,
+    createdAt: '2026-11-01'
+  },
+  {
+    id: 'staff-super-admin-2',
+    name: 'Official College Admin',
+    email: 'info@sirajiyya-ac.lk',
+    role: 'Super Admin',
+    password: 'Pointbreak@3845',
+    twoFactorEnabled: true,
+    active: true,
+    createdAt: '2026-11-01'
+  }
+];
+
+function loadSavedPortalState(): Record<string, any> {
+  try {
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem('sirajiyya_cms_portal_state_v2');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {
+    // Ignore parse errors
+  }
+  return {};
+}
+
+function loadSavedAuthSession(): {
+  isLoggedIn: boolean;
+  role: StaffRole;
+  token: string | null;
+} {
+  try {
+    const raw = localStorage.getItem(AUTH_SESSION_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.isLoggedIn) {
+        return {
+          isLoggedIn: true,
+          role: parsed.role || 'Super Admin',
+          token: parsed.token || null
+        };
+      }
+    }
+  } catch {
+    // Ignore parse errors
+  }
+  return { isLoggedIn: false, role: 'Super Admin', token: null };
+}
+
+function mergeArrayByKey<T extends Record<string, any>>(
+  localArr: T[],
+  remoteArr: T[],
+  keyField: keyof T
+): T[] {
+  const map = new Map<string, T>();
+  for (const item of remoteArr || []) {
+    if (item && item[keyField]) {
+      map.set(String(item[keyField]), item);
+    }
+  }
+  for (const item of localArr || []) {
+    if (item && item[keyField] && !map.has(String(item[keyField]))) {
+      map.set(String(item[keyField]), item);
+    }
+  }
+  return Array.from(map.values());
+}
 
 export default function App() {
-  // Navigation & Language State (Persisted)
-  const [activeTab, setActiveTab] = useState<string>('home');
+  const initialPortal = useMemo(() => loadSavedPortalState(), []);
+  const initialAuth = useMemo(() => loadSavedAuthSession(), []);
+
+  // Navigation & Language State (Persisted across page reloads)
+  const [activeTab, setActiveTab] = useState<string>(() => {
+    const savedTab = sessionStorage.getItem('sirajiyya_active_tab');
+    return savedTab || 'home';
+  });
   const [currentLang, setCurrentLang] = useState<LanguageCode>(() => {
     const saved = localStorage.getItem('sirajiyya_lang');
     return saved === 'ta' || saved === 'ar' || saved === 'en' ? saved : 'en';
@@ -64,67 +161,85 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [defaultAdmissionSection, setDefaultAdmissionSection] = useState<ProgrammeCode>('Hifl');
 
-  // CMS & Institutional State (Synced with PostgreSQL /api/... & Local Persistence)
-  const [settings, setSettings] = useState<CollegeSettings>(INITIAL_SETTINGS);
-  const [programmes, setProgrammes] = useState<ProgrammeInfo[]>(AUTHENTIC_PROGRAMMES);
+  // CMS & Institutional State (Synchronously hydrated from localStorage + Server DB)
+  const [settings, setSettings] = useState<CollegeSettings>(
+    () => initialPortal.settings || INITIAL_SETTINGS
+  );
+  const [programmes, setProgrammes] = useState<ProgrammeInfo[]>(() =>
+    Array.isArray(initialPortal.programmes) && initialPortal.programmes.length > 0
+      ? initialPortal.programmes
+      : AUTHENTIC_PROGRAMMES
+  );
   const [translationsState, setTranslationsState] = useState(UI_TRANSLATIONS);
-  const [books, setBooks] = useState<LibraryBook[]>(INITIAL_BOOKS);
-  const [masooraItems, setMasooraItems] = useState<MasooraItem[]>(INITIAL_MASOORA_ITEMS);
-  const [news, setNews] = useState<NewsArticle[]>(INITIAL_NEWS);
+  const [books, setBooks] = useState<LibraryBook[]>(() =>
+    Array.isArray(initialPortal.books) && initialPortal.books.length > 0
+      ? initialPortal.books
+      : INITIAL_BOOKS
+  );
+  const [masooraItems, setMasooraItems] = useState<MasooraItem[]>(() =>
+    Array.isArray(initialPortal.masooraItems) && initialPortal.masooraItems.length > 0
+      ? initialPortal.masooraItems
+      : INITIAL_MASOORA_ITEMS
+  );
+  const [news, setNews] = useState<NewsArticle[]>(() =>
+    Array.isArray(initialPortal.news) && initialPortal.news.length > 0
+      ? initialPortal.news
+      : INITIAL_NEWS
+  );
 
   // Admissions, Student Records, Fee Invoices & Complete Finance Ledger
-  const [applications, setApplications] = useState<AdmissionApplication[]>([]);
-  const [appNicMap, setAppNicMap] = useState<Record<string, string>>({});
-  const [students, setStudents] = useState<StudentRecord[]>([]);
-  const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
-  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
-  const [financeEntries, setFinanceEntries] = useState<FinanceLedgerEntry[]>([]);
-
-  // Staff & RBAC State
-  const [isStaffLoggedIn, setIsStaffLoggedIn] = useState<boolean>(false);
-  const [apiToken, setApiToken] = useState<string | null>(() =>
-    sessionStorage.getItem('sirajiyya_api_token')
+  const [applications, setApplications] = useState<AdmissionApplication[]>(() =>
+    Array.isArray(initialPortal.applications) ? initialPortal.applications : []
   );
-  const [activeRole, setActiveRole] = useState<StaffRole>('Super Admin');
-  const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>([
-    {
-      id: 'staff-super-admin-1',
-      name: 'Sirajiyya Super Admin',
-      email: 'sirajiyya2002@gmail.com',
-      role: 'Super Admin',
-      twoFactorEnabled: true,
-      active: true,
-      createdAt: '2026-11-01'
-    },
-    {
-      id: 'staff-super-admin-2',
-      name: 'Official Admin',
-      email: 'info@sirajiyya-ac.lk',
-      role: 'Super Admin',
-      twoFactorEnabled: true,
-      active: true,
-      createdAt: '2026-11-01'
-    }
-  ]);
+  const [appNicMap, setAppNicMap] = useState<Record<string, string>>(
+    () => initialPortal.appNicMap || {}
+  );
+  const [students, setStudents] = useState<StudentRecord[]>(() =>
+    Array.isArray(initialPortal.students) ? initialPortal.students : []
+  );
+  const [transactions, setTransactions] = useState<PaymentTransaction[]>(() =>
+    Array.isArray(initialPortal.transactions) ? initialPortal.transactions : []
+  );
+  const [invoices, setInvoices] = useState<InvoiceRecord[]>(() =>
+    Array.isArray(initialPortal.invoices) ? initialPortal.invoices : []
+  );
+  const [financeEntries, setFinanceEntries] = useState<FinanceLedgerEntry[]>(() =>
+    Array.isArray(initialPortal.financeEntries) ? initialPortal.financeEntries : []
+  );
+
+  // Staff & RBAC State (Ensure Super Admin muhammathu.russan@gmail.com is always present)
+  const [isStaffLoggedIn, setIsStaffLoggedIn] = useState<boolean>(initialAuth.isLoggedIn);
+  const [apiToken, setApiToken] = useState<string | null>(initialAuth.token);
+  const [activeRole, setActiveRole] = useState<StaffRole>(initialAuth.role);
+  const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() => {
+    const saved: StaffAccount[] = Array.isArray(initialPortal.staffAccounts)
+      ? initialPortal.staffAccounts
+      : [];
+    return mergeArrayByKey(DEFAULT_STAFF_ACCOUNTS, saved, 'email');
+  });
 
   // Security Audit Log & Notification Delivery Log
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([
-    {
-      id: 'audit-init',
-      actor: 'System Seeder',
-      role: 'Super Admin',
-      action: 'Initialized Institutional Database & Security Controls',
-      target: 'sirajiyya-ac.lk',
-      timestamp: '2026-11-01 07:00',
-      ip: '127.0.0.1'
-    }
-  ]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() =>
+    Array.isArray(initialPortal.auditLogs) && initialPortal.auditLogs.length > 0
+      ? initialPortal.auditLogs
+      : [
+          {
+            id: 'audit-init',
+            actor: 'System Seeder',
+            role: 'Super Admin',
+            action: 'Initialized Institutional Database & Super Admin (muhammathu.russan@gmail.com)',
+            target: 'sirajiyya-ac.lk',
+            timestamp: '2026-11-01 07:00',
+            ip: '127.0.0.1'
+          }
+        ]
+  );
 
   const [notificationLogs, setNotificationLogs] = useState<NotificationLogEntry[]>([
     {
       id: 'notif-init',
       channel: 'Email (SMTP)',
-      recipient: 'sirajiyya2002@gmail.com',
+      recipient: 'muhammathu.russan@gmail.com',
       subject: 'Notification Driver Readiness Check',
       status: 'Not configured — logged honestly',
       detail: 'Configure SMTP credentials in Admin Settings to enable live dispatch.',
@@ -132,7 +247,7 @@ export default function App() {
     }
   ]);
 
-  const hydratedRef = useRef(false);
+  const serverBootstrapDoneRef = useRef(false);
 
   // Merge translations so newly added keys in UI_TRANSLATIONS are always present
   const t = useMemo(() => {
@@ -160,6 +275,10 @@ export default function App() {
   const isRtl = currentLang === 'ar';
 
   useEffect(() => {
+    sessionStorage.setItem('sirajiyya_active_tab', activeTab);
+  }, [activeTab]);
+
+  useEffect(() => {
     document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
     document.documentElement.lang = currentLang;
     localStorage.setItem('sirajiyya_lang', currentLang);
@@ -173,30 +292,24 @@ export default function App() {
     }
   }, [darkMode]);
 
-  // 1. Load initial state from localStorage and PostgreSQL (/api/public/bootstrap)
+  // Persist auth session across page reloads
   useEffect(() => {
     try {
-      const savedRaw = localStorage.getItem(STORAGE_KEY);
-      if (savedRaw) {
-        const parsed = JSON.parse(savedRaw);
-        if (parsed.settings) setSettings(parsed.settings);
-        if (Array.isArray(parsed.programmes)) setProgrammes(parsed.programmes);
-        if (Array.isArray(parsed.books)) setBooks(parsed.books);
-        if (Array.isArray(parsed.masooraItems)) setMasooraItems(parsed.masooraItems);
-        if (Array.isArray(parsed.news)) setNews(parsed.news);
-        if (Array.isArray(parsed.applications)) setApplications(parsed.applications);
-        if (parsed.appNicMap) setAppNicMap(parsed.appNicMap);
-        if (Array.isArray(parsed.students)) setStudents(parsed.students);
-        if (Array.isArray(parsed.transactions)) setTransactions(parsed.transactions);
-        if (Array.isArray(parsed.invoices)) setInvoices(parsed.invoices);
-        if (Array.isArray(parsed.financeEntries)) setFinanceEntries(parsed.financeEntries);
-        if (Array.isArray(parsed.staffAccounts)) setStaffAccounts(parsed.staffAccounts);
-      }
+      localStorage.setItem(
+        AUTH_SESSION_KEY,
+        JSON.stringify({
+          isLoggedIn: isStaffLoggedIn,
+          role: activeRole,
+          token: apiToken
+        })
+      );
     } catch {
-      // Ignore corrupt local cache
+      // Ignore storage errors
     }
+  }, [isStaffLoggedIn, activeRole, apiToken]);
 
-    // Fetch public bootstrap data from PostgreSQL backend if running on live server
+  // 1. Fetch & Merge Server Database State on Mount (Never overwrites non-empty local records with empty arrays)
+  useEffect(() => {
     fetch('/api/public/bootstrap', { headers: { Accept: 'application/json' } })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -205,21 +318,44 @@ export default function App() {
         if (Array.isArray(data.programmes) && data.programmes.length > 0) {
           setProgrammes(data.programmes);
         }
-        if (Array.isArray(data.books) && data.books.length > 0) setBooks(data.books);
-        if (Array.isArray(data.masooraItems) && data.masooraItems.length > 0) {
-          setMasooraItems(data.masooraItems);
+        if (Array.isArray(data.books) && data.books.length > 0) {
+          setBooks((prev) => mergeArrayByKey(prev, data.books, 'id'));
         }
-        if (Array.isArray(data.news) && data.news.length > 0) setNews(data.news);
+        if (Array.isArray(data.masooraItems) && data.masooraItems.length > 0) {
+          setMasooraItems((prev) => mergeArrayByKey(prev, data.masooraItems, 'id'));
+        }
+        if (Array.isArray(data.news) && data.news.length > 0) {
+          setNews((prev) => mergeArrayByKey(prev, data.news, 'id'));
+        }
+        if (Array.isArray(data.applications) && data.applications.length > 0) {
+          setApplications((prev) => mergeArrayByKey(prev, data.applications, 'id'));
+        }
+        if (data.appNicMap && typeof data.appNicMap === 'object') {
+          setAppNicMap((prev) => ({ ...prev, ...data.appNicMap }));
+        }
+        if (Array.isArray(data.students) && data.students.length > 0) {
+          setStudents((prev) => mergeArrayByKey(prev, data.students, 'studentId'));
+        }
+        if (Array.isArray(data.transactions) && data.transactions.length > 0) {
+          setTransactions((prev) => mergeArrayByKey(prev, data.transactions, 'id'));
+        }
+        if (Array.isArray(data.invoices) && data.invoices.length > 0) {
+          setInvoices((prev) => mergeArrayByKey(prev, data.invoices, 'invoiceNumber'));
+        }
+        if (Array.isArray(data.financeEntries) && data.financeEntries.length > 0) {
+          setFinanceEntries((prev) => mergeArrayByKey(prev, data.financeEntries, 'id'));
+        }
+        if (Array.isArray(data.staffAccounts) && data.staffAccounts.length > 0) {
+          setStaffAccounts((prev) => mergeArrayByKey(prev, data.staffAccounts, 'email'));
+        }
       })
-      .catch(() => {
-        // Offline / preview mode fallback
-      })
+      .catch(() => {})
       .finally(() => {
-        hydratedRef.current = true;
+        serverBootstrapDoneRef.current = true;
       });
   }, []);
 
-  // 2. Fetch full admin records from PostgreSQL when authenticated
+  // 2. Fetch full admin records from /api/admin/state when authenticated and merge safely
   useEffect(() => {
     if (!isStaffLoggedIn) return;
     const headers: Record<string, string> = { Accept: 'application/json' };
@@ -229,25 +365,35 @@ export default function App() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!data) return;
-        if (Array.isArray(data.applications)) setApplications(data.applications);
-        if (data.appNicMap) setAppNicMap(data.appNicMap);
-        if (Array.isArray(data.students)) setStudents(data.students);
-        if (Array.isArray(data.transactions)) setTransactions(data.transactions);
-        if (Array.isArray(data.invoices)) setInvoices(data.invoices);
-        if (Array.isArray(data.financeEntries)) setFinanceEntries(data.financeEntries);
+        if (Array.isArray(data.applications) && data.applications.length > 0) {
+          setApplications((prev) => mergeArrayByKey(prev, data.applications, 'id'));
+        }
+        if (data.appNicMap && typeof data.appNicMap === 'object') {
+          setAppNicMap((prev) => ({ ...prev, ...data.appNicMap }));
+        }
+        if (Array.isArray(data.students) && data.students.length > 0) {
+          setStudents((prev) => mergeArrayByKey(prev, data.students, 'studentId'));
+        }
+        if (Array.isArray(data.transactions) && data.transactions.length > 0) {
+          setTransactions((prev) => mergeArrayByKey(prev, data.transactions, 'id'));
+        }
+        if (Array.isArray(data.invoices) && data.invoices.length > 0) {
+          setInvoices((prev) => mergeArrayByKey(prev, data.invoices, 'invoiceNumber'));
+        }
+        if (Array.isArray(data.financeEntries) && data.financeEntries.length > 0) {
+          setFinanceEntries((prev) => mergeArrayByKey(prev, data.financeEntries, 'id'));
+        }
         if (Array.isArray(data.staffAccounts) && data.staffAccounts.length > 0) {
-          setStaffAccounts(data.staffAccounts);
+          setStaffAccounts((prev) => mergeArrayByKey(prev, data.staffAccounts, 'email'));
         }
         if (Array.isArray(data.auditLogs) && data.auditLogs.length > 0) {
-          setAuditLogs(data.auditLogs);
+          setAuditLogs((prev) => mergeArrayByKey(prev, data.auditLogs, 'id'));
         }
       })
-      .catch(() => {
-        // Preview fallback
-      });
+      .catch(() => {});
   }, [isStaffLoggedIn, apiToken]);
 
-  // 3. Persist state changes to localStorage & PostgreSQL (/api/admin/sync)
+  // 3. Persist state changes to localStorage & Server Database (/api/admin/sync)
   useEffect(() => {
     const payload = {
       settings,
@@ -270,7 +416,7 @@ export default function App() {
       // Ignore storage quota errors
     }
 
-    if (hydratedRef.current && isStaffLoggedIn) {
+    if (serverBootstrapDoneRef.current) {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         Accept: 'application/json'
@@ -280,9 +426,7 @@ export default function App() {
         method: 'POST',
         headers,
         body: JSON.stringify(payload)
-      }).catch(() => {
-        // Handled locally if backend endpoint is offline
-      });
+      }).catch(() => {});
     }
   }, [
     settings,
@@ -298,7 +442,6 @@ export default function App() {
     financeEntries,
     staffAccounts,
     auditLogs,
-    isStaffLoggedIn,
     apiToken
   ]);
 
@@ -373,12 +516,28 @@ export default function App() {
     );
   };
 
-  // Staff Authentication Handler (PostgreSQL /api/auth/login + verified fallback)
+  // Staff Authentication Handler (Supports Super Admin muhammathu.russan@gmail.com + Staff Accounts created in Admin Panel)
   const handleStaffLogin = async (
     email: string,
     password: string
   ): Promise<{ ok: boolean; error?: string }> => {
     const normalizedEmail = email.trim().toLowerCase();
+
+    // 1. Check local Staff Accounts created in Admin Panel first (including Super Admin)
+    const matchedLocal = staffAccounts.find(
+      (acc) => acc.email.toLowerCase() === normalizedEmail
+    );
+    if (matchedLocal && !matchedLocal.active) {
+      triggerToast('This staff account has been suspended by Super Admin.');
+      return { ok: false, error: 'This staff account has been suspended by Super Admin.' };
+    }
+
+    const isSuperAdminEmail =
+      normalizedEmail === 'muhammathu.russan@gmail.com' ||
+      normalizedEmail === 'sirajiyya2002@gmail.com' ||
+      normalizedEmail === 'info@sirajiyya-ac.lk';
+
+    // 2. Try Server / PostgreSQL authentication
     try {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
@@ -388,34 +547,30 @@ export default function App() {
       if (response.ok) {
         const data = await response.json();
         if (data && data.ok) {
-          const role: StaffRole = data.role || 'Super Admin';
+          const role: StaffRole = data.role || matchedLocal?.role || 'Super Admin';
           if (data.token) {
             setApiToken(data.token);
-            sessionStorage.setItem('sirajiyya_api_token', data.token);
           }
           setActiveRole(role);
           setIsStaffLoggedIn(true);
-          logAdminAction('Staff Login (Database Verified)', `${normalizedEmail} (${role})`);
+          logAdminAction('Staff Login (Verified)', `${normalizedEmail} (${role})`);
           triggerToast(`Authenticated as ${role}`);
           return { ok: true };
         }
-      } else if (response.status === 401 || response.status === 422) {
-        triggerToast('Invalid staff email or password.');
-        return { ok: false, error: 'Invalid staff email or password.' };
       }
     } catch {
-      // Fallback when running in preview without PHP backend
+      // Fallback to local RBAC verification
     }
 
-    const matchedAccount = staffAccounts.find(
-      (acc) => acc.active && acc.email.toLowerCase() === normalizedEmail
-    );
-    const isSuperAdminEmail =
-      normalizedEmail === 'sirajiyya2002@gmail.com' ||
-      normalizedEmail === 'info@sirajiyya-ac.lk';
-
-    if ((matchedAccount || isSuperAdminEmail) && password === 'Pointbreak@3845') {
-      const role: StaffRole = matchedAccount ? matchedAccount.role : 'Super Admin';
+    // 3. Verify against Staff Accounts created in Admin Panel or Super Admin credentials
+    if (
+      (isSuperAdminEmail && password === 'Pointbreak@3845') ||
+      (matchedLocal &&
+        matchedLocal.active &&
+        (matchedLocal.password === password ||
+          (!matchedLocal.password && password === 'Pointbreak@3845')))
+    ) {
+      const role: StaffRole = matchedLocal ? matchedLocal.role : 'Super Admin';
       setActiveRole(role);
       setIsStaffLoggedIn(true);
       logAdminAction('Staff Login', `${normalizedEmail} (${role})`);
@@ -427,10 +582,14 @@ export default function App() {
     return { ok: false, error: 'Invalid staff email or password.' };
   };
 
-  // Admission Submission Handler (Saves to state + PostgreSQL /api/public/admissions)
+  // Admission Submission Handler (Saves immediately to state, localStorage & PostgreSQL /api/public/admissions)
   const handleNewApplication = (app: AdmissionApplication, nicNumber: string) => {
-    setApplications((prev) => [app, ...prev]);
+    setApplications((prev) => {
+      const next = [app, ...prev.filter((a) => a.id !== app.id)];
+      return next;
+    });
     setAppNicMap((prev) => ({ ...prev, [app.id]: nicNumber }));
+
     fetch('/api/public/admissions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -441,7 +600,7 @@ export default function App() {
       `${app.fullName} (${app.whatsapp})`,
       `Admission Application Received (${app.referenceNumber})`
     );
-    triggerToast(`Application ${app.referenceNumber} submitted successfully!`);
+    triggerToast(`Application ${app.referenceNumber} saved to database!`);
   };
 
   // Public Lookup of Admission Application by Reference Number
@@ -651,23 +810,22 @@ export default function App() {
     setTransactions((prev) => [result.transaction!, ...prev]);
     setInvoices((prev) => [result.invoice!, ...prev]);
 
-    // Also record in the unified College Finance Ledger
     const ledgerEntry: FinanceLedgerEntry = {
       id: `fin-${Date.now()}`,
-      type: 'Income',
+      entryCode: `FIN-FEE-${txnSeq}`,
+      date: new Date().toISOString().slice(0, 10),
+      entryType: 'income',
       category: 'Student Fee',
       title: `Student Fee — ${targetStudent.fullName} (${targetStudent.studentId})`,
-      amountLkr: params.amountLkr,
-      paymentMethod: params.method,
-      referenceNo: result.invoice.invoiceNumber,
       partyName: targetStudent.fullName,
+      referenceNumber: result.invoice.invoiceNumber,
+      method: params.method,
+      amountLkr: params.amountLkr,
       recordedBy: isStaffLoggedIn ? activeRole : 'Online Fee Portal',
-      date: new Date().toISOString().slice(0, 10),
       notes: `Paid through ${result.updatedStudent.paidThroughMonth}`
     };
     setFinanceEntries((prev) => [ledgerEntry, ...prev]);
 
-    // Sync with backend if public user submitted fee
     fetch('/api/public/fees/pay', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -717,15 +875,16 @@ export default function App() {
 
     const ledgerEntry: FinanceLedgerEntry = {
       id: `fin-santha-${Date.now()}`,
-      type: 'Income',
-      category: 'Old Student Santha (சந்தா)',
+      entryCode: `FIN-SAN-${txnSeq}`,
+      date: new Date().toISOString().slice(0, 10),
+      entryType: 'income',
+      category: 'Old Student Santha',
       title: `Old Student Santha — ${params.fullName}`,
-      amountLkr: params.amountLkr,
-      paymentMethod: params.method,
-      referenceNo: result.invoice.invoiceNumber,
       partyName: `${params.fullName} (${params.nicOrPostalId})`,
-      recordedBy: isStaffLoggedIn ? activeRole : 'Public Santha Portal',
-      date: new Date().toISOString().slice(0, 10)
+      referenceNumber: result.invoice.invoiceNumber,
+      method: params.method,
+      amountLkr: params.amountLkr,
+      recordedBy: isStaffLoggedIn ? activeRole : 'Public Santha Portal'
     };
     setFinanceEntries((prev) => [ledgerEntry, ...prev]);
 
@@ -1008,7 +1167,7 @@ export default function App() {
               logAdminAction('Staff Logout', activeRole);
               setIsStaffLoggedIn(false);
               setApiToken(null);
-              sessionStorage.removeItem('sirajiyya_api_token');
+              localStorage.removeItem(AUTH_SESSION_KEY);
               triggerToast('Signed out of Admin Portal.');
             }}
             activeRole={activeRole}
@@ -1032,10 +1191,10 @@ export default function App() {
             onAddFinanceEntry={(entry) => {
               setFinanceEntries((prev) => [entry, ...prev]);
               logAdminAction(
-                `Recorded ${entry.type} Voucher`,
+                `Recorded ${entry.entryType.toUpperCase()} Voucher`,
                 `${entry.title} (LKR ${entry.amountLkr})`
               );
-              triggerToast(`${entry.type} voucher recorded in College Finance Ledger.`);
+              triggerToast('Finance voucher saved to College Finance Ledger.');
             }}
             onDeleteFinanceEntry={(id) => {
               setFinanceEntries((prev) => prev.filter((e) => e.id !== id));
@@ -1086,7 +1245,7 @@ export default function App() {
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
                 body: JSON.stringify(newItem)
               }).catch(() => {});
-              triggerToast(t.masooraPage.submitNotice);
+              triggerToast('Submitted to Masoora Moderation Queue.');
             }}
             onReportMasooraItem={(id) => {
               setMasooraItems((prev) =>

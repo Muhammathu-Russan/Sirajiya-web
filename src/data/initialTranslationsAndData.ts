@@ -59,6 +59,7 @@ export interface StaffAccount {
   name: string;
   email: string;
   role: StaffRole;
+  password?: string;
   twoFactorEnabled: boolean;
   active: boolean;
   createdAt: string;

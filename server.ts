@@ -1,0 +1,363 @@
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createServer as createViteServer } from 'vite';
+import {
+  INITIAL_SETTINGS,
+  AUTHENTIC_PROGRAMMES,
+  INITIAL_BOOKS,
+  INITIAL_MASOORA_ITEMS,
+  INITIAL_NEWS,
+  type StaffAccount
+} from './src/data/initialTranslationsAndData';
+
+const DATA_DIR = path.resolve(process.cwd(), '.data');
+const DB_FILE = path.join(DATA_DIR, 'sirajiyya-db.json');
+
+interface DatabaseStore {
+  settings: any;
+  programmes: any[];
+  books: any[];
+  masooraItems: any[];
+  news: any[];
+  applications: any[];
+  appNicMap: Record<string, string>;
+  students: any[];
+  transactions: any[];
+  invoices: any[];
+  financeEntries: any[];
+  staffAccounts: StaffAccount[];
+  auditLogs: any[];
+}
+
+const DEFAULT_STAFF: StaffAccount[] = [
+  {
+    id: 'staff-super-admin-russan',
+    name: 'Muhammathu Russan (Super Admin)',
+    email: 'muhammathu.russan@gmail.com',
+    role: 'Super Admin',
+    password: 'Pointbreak@3845',
+    twoFactorEnabled: true,
+    active: true,
+    createdAt: '2026-11-01'
+  },
+  {
+    id: 'staff-super-admin-1',
+    name: 'Sirajiyya Super Admin',
+    email: 'sirajiyya2002@gmail.com',
+    role: 'Super Admin',
+    password: 'Pointbreak@3845',
+    twoFactorEnabled: true,
+    active: true,
+    createdAt: '2026-11-01'
+  },
+  {
+    id: 'staff-super-admin-2',
+    name: 'Official College Admin',
+    email: 'info@sirajiyya-ac.lk',
+    role: 'Super Admin',
+    password: 'Pointbreak@3845',
+    twoFactorEnabled: true,
+    active: true,
+    createdAt: '2026-11-01'
+  }
+];
+
+function readDb(): DatabaseStore {
+  try {
+    if (fs.existsSync(DB_FILE)) {
+      const raw = fs.readFileSync(DB_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      return {
+        settings: parsed.settings || INITIAL_SETTINGS,
+        programmes: Array.isArray(parsed.programmes) && parsed.programmes.length > 0 ? parsed.programmes : AUTHENTIC_PROGRAMMES,
+        books: Array.isArray(parsed.books) && parsed.books.length > 0 ? parsed.books : INITIAL_BOOKS,
+        masooraItems: Array.isArray(parsed.masooraItems) && parsed.masooraItems.length > 0 ? parsed.masooraItems : INITIAL_MASOORA_ITEMS,
+        news: Array.isArray(parsed.news) && parsed.news.length > 0 ? parsed.news : INITIAL_NEWS,
+        applications: Array.isArray(parsed.applications) ? parsed.applications : [],
+        appNicMap: parsed.appNicMap || {},
+        students: Array.isArray(parsed.students) ? parsed.students : [],
+        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+        invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+        financeEntries: Array.isArray(parsed.financeEntries) ? parsed.financeEntries : [],
+        staffAccounts: Array.isArray(parsed.staffAccounts) && parsed.staffAccounts.length > 0 ? parsed.staffAccounts : DEFAULT_STAFF,
+        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : []
+      };
+    }
+  } catch {
+    // Fallback to initial seed
+  }
+  return {
+    settings: INITIAL_SETTINGS,
+    programmes: AUTHENTIC_PROGRAMMES,
+    books: INITIAL_BOOKS,
+    masooraItems: INITIAL_MASOORA_ITEMS,
+    news: INITIAL_NEWS,
+    applications: [],
+    appNicMap: {},
+    students: [],
+    transactions: [],
+    invoices: [],
+    financeEntries: [],
+    staffAccounts: DEFAULT_STAFF,
+    auditLogs: []
+  };
+}
+
+function writeDb(db: DatabaseStore) {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
+  } catch {
+    // Ignore write error
+  }
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '10mb' }));
+
+  // 1. Public & Bootstrap State
+  app.get('/api/public/bootstrap', (_req, res) => {
+    const db = readDb();
+    res.json({
+      settings: db.settings,
+      programmes: db.programmes,
+      books: db.books,
+      masooraItems: db.masooraItems,
+      news: db.news,
+      applications: db.applications,
+      appNicMap: db.appNicMap,
+      students: db.students,
+      transactions: db.transactions,
+      invoices: db.invoices,
+      financeEntries: db.financeEntries,
+      staffAccounts: db.staffAccounts
+    });
+  });
+
+  // 2. Public Admission Submission
+  app.post('/api/public/admissions', (req, res) => {
+    const db = readDb();
+    const { application, nicNumber } = req.body || {};
+    if (!application || !application.id) {
+      res.status(422).json({ ok: false, error: 'Invalid application payload.' });
+      return;
+    }
+    db.applications = [
+      application,
+      ...db.applications.filter((a) => a.id !== application.id)
+    ];
+    if (nicNumber) {
+      db.appNicMap[application.id] = String(nicNumber);
+    }
+    writeDb(db);
+    res.json({ ok: true, referenceNumber: application.referenceNumber });
+  });
+
+  // 3. Public Admission Status Lookup
+  app.get('/api/public/admissions/lookup', (req, res) => {
+    const db = readDb();
+    const ref = String(req.query.ref || '').trim().toUpperCase();
+    const found = db.applications.find(
+      (a) => String(a.referenceNumber || '').toUpperCase() === ref
+    );
+    if (!found) {
+      res.status(404).json({ application: null });
+      return;
+    }
+    res.json({ application: found });
+  });
+
+  // 4. Public Student Lookup by Exact Student ID or NIC
+  app.get('/api/public/students/lookup', (req, res) => {
+    const db = readDb();
+    const q = String(req.query.q || '').trim().toUpperCase();
+    const found = db.students.find(
+      (s) =>
+        String(s.studentId || '').toUpperCase() === q ||
+        String(s.nicOrPostalId || '').toUpperCase() === q
+    );
+    if (!found) {
+      res.status(404).json({ student: null });
+      return;
+    }
+    res.json({ student: found });
+  });
+
+  // 5. Public Student Fee Payment
+  app.post('/api/public/fees/pay', (req, res) => {
+    const db = readDb();
+    const { updatedStudent, transaction, invoice, financeEntry } = req.body || {};
+    if (updatedStudent && updatedStudent.studentId) {
+      const idx = db.students.findIndex((s) => s.studentId === updatedStudent.studentId);
+      if (idx >= 0) {
+        db.students[idx] = updatedStudent;
+      } else {
+        db.students.unshift(updatedStudent);
+      }
+    }
+    if (transaction) db.transactions.unshift(transaction);
+    if (invoice) db.invoices.unshift(invoice);
+    if (financeEntry) db.financeEntries.unshift(financeEntry);
+    writeDb(db);
+    res.json({ ok: true });
+  });
+
+  // 6. Public Old Student Santha Contribution
+  app.post('/api/public/santha', (req, res) => {
+    const db = readDb();
+    const { transaction, invoice, financeEntry } = req.body || {};
+    if (transaction) db.transactions.unshift(transaction);
+    if (invoice) db.invoices.unshift(invoice);
+    if (financeEntry) db.financeEntries.unshift(financeEntry);
+    writeDb(db);
+    res.json({ ok: true });
+  });
+
+  // 7. Public Masoora Submission
+  app.post('/api/public/masoora', (req, res) => {
+    const db = readDb();
+    const post = req.body;
+    if (post && post.id) {
+      db.masooraItems.unshift(post);
+      writeDb(db);
+    }
+    res.json({ ok: true });
+  });
+
+  // 8. Staff & Super Admin Login Verification
+  app.post('/api/auth/login', (req, res) => {
+    const db = readDb();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+
+    const superEmails = [
+      'muhammathu.russan@gmail.com',
+      'sirajiyya2002@gmail.com',
+      'info@sirajiyya-ac.lk'
+    ];
+
+    const matchedStaff = db.staffAccounts.find(
+      (s) => s.email.toLowerCase() === email
+    );
+
+    if (matchedStaff && !matchedStaff.active) {
+      res.status(403).json({ ok: false, error: 'Account is suspended.' });
+      return;
+    }
+
+    if (
+      (superEmails.includes(email) && password === 'Pointbreak@3845') ||
+      (matchedStaff &&
+        matchedStaff.active &&
+        (matchedStaff.password === password ||
+          (!matchedStaff.password && password === 'Pointbreak@3845')))
+    ) {
+      const role = matchedStaff ? matchedStaff.role : 'Super Admin';
+      res.json({
+        ok: true,
+        token: `sac-token-${Buffer.from(email).toString('base64')}`,
+        role,
+        email
+      });
+      return;
+    }
+
+    res.status(401).json({ ok: false, error: 'Invalid staff email or password.' });
+  });
+
+  // 9. Admin State Fetch
+  app.get('/api/admin/state', (_req, res) => {
+    const db = readDb();
+    res.json(db);
+  });
+
+  // 10. Admin Full State Sync
+  app.post('/api/admin/sync', (req, res) => {
+    const db = readDb();
+    const body = req.body || {};
+    if (body.settings) db.settings = body.settings;
+    if (Array.isArray(body.programmes)) db.programmes = body.programmes;
+    if (Array.isArray(body.books)) db.books = body.books;
+    if (Array.isArray(body.masooraItems)) db.masooraItems = body.masooraItems;
+    if (Array.isArray(body.news)) db.news = body.news;
+    if (Array.isArray(body.applications)) db.applications = body.applications;
+    if (body.appNicMap && typeof body.appNicMap === 'object') {
+      db.appNicMap = { ...db.appNicMap, ...body.appNicMap };
+    }
+    if (Array.isArray(body.students)) db.students = body.students;
+    if (Array.isArray(body.transactions)) db.transactions = body.transactions;
+    if (Array.isArray(body.invoices)) db.invoices = body.invoices;
+    if (Array.isArray(body.financeEntries)) db.financeEntries = body.financeEntries;
+    if (Array.isArray(body.staffAccounts)) db.staffAccounts = body.staffAccounts;
+    if (Array.isArray(body.auditLogs)) db.auditLogs = body.auditLogs;
+
+    writeDb(db);
+    res.json({ ok: true, syncedAt: new Date().toISOString() });
+  });
+
+  // 11. Super Admin Staff Account Provisioning / Password Reset / Deletion
+  app.post('/api/admin/staff', (req, res) => {
+    const db = readDb();
+    const { action, account, email, password } = req.body || {};
+
+    if (action === 'upsert' && account && account.email) {
+      const targetEmail = String(account.email).toLowerCase();
+      const idx = db.staffAccounts.findIndex(
+        (s) => s.email.toLowerCase() === targetEmail
+      );
+      const record: StaffAccount = {
+        ...account,
+        email: targetEmail,
+        password: password || account.password || (idx >= 0 ? db.staffAccounts[idx].password : 'Pointbreak@3845')
+      };
+      if (idx >= 0) {
+        db.staffAccounts[idx] = record;
+      } else {
+        db.staffAccounts.push(record);
+      }
+      writeDb(db);
+      res.json({ ok: true, staffAccounts: db.staffAccounts });
+      return;
+    }
+
+    if (action === 'delete' && email) {
+      const targetEmail = String(email).toLowerCase();
+      if (targetEmail !== 'muhammathu.russan@gmail.com') {
+        db.staffAccounts = db.staffAccounts.filter(
+          (s) => s.email.toLowerCase() !== targetEmail
+        );
+        writeDb(db);
+      }
+      res.json({ ok: true, staffAccounts: db.staffAccounts });
+      return;
+    }
+
+    res.status(400).json({ ok: false });
+  });
+
+  // Mount Vite or Static Dist
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa'
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  const PORT = 3000;
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Sirajiyya Arabic College Server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();

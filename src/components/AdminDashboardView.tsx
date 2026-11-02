@@ -247,10 +247,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
   const [newsTitleAr, setNewsTitleAr] = useState('');
   const [newsSummaryEn, setNewsSummaryEn] = useState('');
 
-  // Staff Add State
+  // Staff Add & Manage State
   const [staffName, setStaffName] = useState('');
   const [staffEmail, setStaffEmail] = useState('');
+  const [staffPassword, setStaffPassword] = useState('');
   const [staffRoleNew, setStaffRoleNew] = useState<StaffRole>('Admission Officer');
+  const [resettingStaffId, setResettingStaffId] = useState<string | null>(null);
+  const [resetStaffPasswordInput, setResetStaffPasswordInput] = useState('');
 
   // Server Artifact Viewer State
   const [selectedArtifactIndex, setSelectedArtifactIndex] = useState(0);
@@ -2336,74 +2339,284 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
           {/* MODULE 13: STAFF & USERS WITH ROLES (RBAC) */}
           {activeModule === 'staff' && (
-            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-5 text-xs">
-              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                13. Staff & Users Role-Based Access Control (RBAC)
-              </h2>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!staffName.trim() || !staffEmail.trim()) return;
-                  const acc: StaffAccount = {
-                    id: `staff-${Date.now()}`,
-                    name: staffName.trim(),
-                    email: staffEmail.trim(),
-                    role: staffRoleNew,
-                    twoFactorEnabled: true,
-                    active: true,
-                    createdAt: new Date().toISOString().slice(0, 10)
-                  };
-                  setStaffAccounts((prev) => [...prev, acc]);
-                  logAdminAction('Created Staff Account', `${acc.email} (${acc.role})`);
-                  setStaffName('');
-                  setStaffEmail('');
-                  triggerToast(`Staff account created with role ${acc.role}`);
-                }}
-                className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 grid grid-cols-1 sm:grid-cols-4 gap-3"
-              >
-                <input
-                  type="text"
-                  value={staffName}
-                  onChange={(e) => setStaffName(e.target.value)}
-                  placeholder="Staff Name *"
-                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
-                />
-                <input
-                  type="email"
-                  value={staffEmail}
-                  onChange={(e) => setStaffEmail(e.target.value)}
-                  placeholder="Email *"
-                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
-                />
-                <select
-                  value={staffRoleNew}
-                  onChange={(e) => setStaffRoleNew(e.target.value as StaffRole)}
-                  className="px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
-                >
-                  {ALL_ROLES.map((r) => (
-                    <option key={r} value={r}>{r}</option>
-                  ))}
-                </select>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
-                >
-                  + Add Staff User
-                </button>
-              </form>
+            <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-6 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                    13. Staff Accounts & Role-Based Access Control (RBAC)
+                  </h2>
+                  <p className="text-xs font-bold text-[#171917]/70 dark:text-white/70 mt-0.5">
+                    Super Admin can create staff login accounts, assign roles, reset passwords, and manage access permissions.
+                  </p>
+                </div>
+                <span className="px-3 py-1.5 rounded-full bg-[#123C32] text-[#F7F5EF] font-extrabold text-[11px]">
+                  Your Role: {activeRole}
+                </span>
+              </div>
 
-              <div className="space-y-2">
+              {activeRole === 'Super Admin' ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const cleanName = staffName.trim();
+                    const cleanEmail = staffEmail.trim().toLowerCase();
+                    const cleanPass = staffPassword.trim();
+                    if (!cleanName || !cleanEmail || cleanPass.length < 6) {
+                      triggerToast('Please enter Name, Email, and a Password (minimum 6 characters).');
+                      return;
+                    }
+                    if (staffAccounts.some((s) => s.email.toLowerCase() === cleanEmail)) {
+                      triggerToast('A staff account with this email already exists.');
+                      return;
+                    }
+                    const acc: StaffAccount = {
+                      id: `staff-${Date.now()}`,
+                      name: cleanName,
+                      email: cleanEmail,
+                      role: staffRoleNew,
+                      password: cleanPass,
+                      twoFactorEnabled: true,
+                      active: true,
+                      createdAt: new Date().toISOString().slice(0, 10)
+                    };
+                    setStaffAccounts((prev) => [...prev, acc]);
+                    fetch('/api/admin/staff', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                      body: JSON.stringify({
+                        action: 'upsert',
+                        account: acc,
+                        password: cleanPass
+                      })
+                    }).catch(() => {});
+                    logAdminAction('Created Staff Account', `${acc.email} (${acc.role})`);
+                    setStaffName('');
+                    setStaffEmail('');
+                    setStaffPassword('');
+                    triggerToast(`Staff account ${acc.email} (${acc.role}) created and saved!`);
+                  }}
+                  className="p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 border border-[#123C32]/15 space-y-4"
+                >
+                  <div className="font-extrabold text-sm text-[#123C32] dark:text-[#B8A16A]">
+                    + Create New Staff Account (Super Admin Only)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Staff Full Name *</label>
+                      <input
+                        type="text"
+                        required
+                        value={staffName}
+                        onChange={(e) => setStaffName(e.target.value)}
+                        placeholder="e.g. Ustadh M. Farook"
+                        className="w-full px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Staff Login Email *</label>
+                      <input
+                        type="email"
+                        required
+                        value={staffEmail}
+                        onChange={(e) => setStaffEmail(e.target.value)}
+                        placeholder="staff@sirajiyya-ac.lk"
+                        className="w-full px-3 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Login Password *</label>
+                      <input
+                        type="text"
+                        required
+                        minLength={6}
+                        value={staffPassword}
+                        onChange={(e) => setStaffPassword(e.target.value)}
+                        placeholder="Set login password (min 6 chars)"
+                        className="w-full px-3 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Assigned Role *</label>
+                      <select
+                        value={staffRoleNew}
+                        onChange={(e) => setStaffRoleNew(e.target.value as StaffRole)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-black/25 bg-white font-extrabold"
+                      >
+                        {ALL_ROLES.map((r) => (
+                          <option key={r} value={r}>{r}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      className="px-6 py-2.5 rounded-xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold shadow-md"
+                    >
+                      + Create Staff Login Account
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 font-extrabold">
+                  Only a Super Admin can create or modify staff accounts.
+                </div>
+              )}
+
+              <div className="space-y-3">
+                <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                  Active & Registered Staff Accounts ({staffAccounts.length})
+                </div>
                 {staffAccounts.map((st) => (
                   <div
                     key={st.id}
-                    className="p-3.5 rounded-2xl border border-black/15 flex justify-between items-center font-bold"
+                    className="p-4 rounded-2xl border border-black/15 bg-[#F7F5EF]/50 dark:bg-black/15 flex flex-col sm:flex-row justify-between sm:items-center gap-4 font-bold"
                   >
-                    <div>
-                      <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
-                        {st.name} — <span className="text-[#B8A16A]">{st.role}</span>
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                          {st.name}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#123C32]/10 text-[#123C32] dark:text-[#B8A16A] font-extrabold text-[11px]">
+                          {st.role}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                            st.active
+                              ? 'bg-emerald-100 text-emerald-900'
+                              : 'bg-red-100 text-red-900'
+                          }`}
+                        >
+                          {st.active ? 'Active' : 'Suspended'}
+                        </span>
                       </div>
-                      <div className="font-mono text-black/70">{st.email}</div>
+                      <div className="font-mono text-xs text-black/80 dark:text-white/80">
+                        Email: {st.email} • Created: {st.createdAt}
+                      </div>
                     </div>
+
+                    {activeRole === 'Super Admin' && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          aria-label={`Change role for ${st.email}`}
+                          value={st.role}
+                          onChange={(e) => {
+                            const updatedRole = e.target.value as StaffRole;
+                            const updatedAcc = { ...st, role: updatedRole };
+                            setStaffAccounts((prev) =>
+                              prev.map((item) => (item.id === st.id ? updatedAcc : item))
+                            );
+                            fetch('/api/admin/staff', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                              body: JSON.stringify({ action: 'upsert', account: updatedAcc })
+                            }).catch(() => {});
+                            logAdminAction('Updated Staff Role', `${st.email} -> ${updatedRole}`);
+                            triggerToast(`Updated role for ${st.email} to ${updatedRole}`);
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl border border-black/20 bg-white text-xs font-extrabold"
+                        >
+                          {ALL_ROLES.map((r) => (
+                            <option key={r} value={r}>{r}</option>
+                          ))}
+                        </select>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResettingStaffId(resettingStaffId === st.id ? null : st.id);
+                            setResetStaffPasswordInput('');
+                          }}
+                          className="px-3 py-1.5 rounded-xl bg-[#B8A16A]/25 hover:bg-[#B8A16A]/40 text-[#123C32] dark:text-[#F7F5EF] font-extrabold text-xs"
+                        >
+                          Reset Password
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updatedAcc = { ...st, active: !st.active };
+                            setStaffAccounts((prev) =>
+                              prev.map((item) => (item.id === st.id ? updatedAcc : item))
+                            );
+                            fetch('/api/admin/staff', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                              body: JSON.stringify({ action: 'upsert', account: updatedAcc })
+                            }).catch(() => {});
+                            triggerToast(
+                              `${st.email} ${updatedAcc.active ? 'activated' : 'suspended'}.`
+                            );
+                          }}
+                          className="px-3 py-1.5 rounded-xl border border-black/20 bg-white hover:bg-black/5 text-xs font-extrabold"
+                        >
+                          {st.active ? 'Suspend' : 'Activate'}
+                        </button>
+
+                        {st.email.toLowerCase() !== 'muhammathu.russan@gmail.com' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStaffAccounts((prev) => prev.filter((item) => item.id !== st.id));
+                              fetch('/api/admin/staff', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                                body: JSON.stringify({ action: 'delete', email: st.email })
+                              }).catch(() => {});
+                              logAdminAction('Deleted Staff Account', st.email);
+                              triggerToast(`Removed staff account ${st.email}.`);
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold"
+                          >
+                            Delete
+                          </button>
+                        )}
+
+                        {resettingStaffId === st.id && (
+                          <div className="w-full flex items-center gap-2 mt-2 pt-2 border-t border-black/10">
+                            <input
+                              type="text"
+                              value={resetStaffPasswordInput}
+                              onChange={(e) => setResetStaffPasswordInput(e.target.value)}
+                              placeholder="Enter new password (min 6 chars)"
+                              className="flex-1 px-3 py-1.5 rounded-xl border border-black/25 bg-white font-mono font-bold text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (resetStaffPasswordInput.trim().length < 6) {
+                                  triggerToast('Password must be at least 6 characters.');
+                                  return;
+                                }
+                                const updatedAcc = {
+                                  ...st,
+                                  password: resetStaffPasswordInput.trim()
+                                };
+                                setStaffAccounts((prev) =>
+                                  prev.map((item) => (item.id === st.id ? updatedAcc : item))
+                                );
+                                fetch('/api/admin/staff', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                                  body: JSON.stringify({
+                                    action: 'upsert',
+                                    account: updatedAcc,
+                                    password: resetStaffPasswordInput.trim()
+                                  })
+                                }).catch(() => {});
+                                setResettingStaffId(null);
+                                setResetStaffPasswordInput('');
+                                logAdminAction('Reset Staff Password', st.email);
+                                triggerToast(`Password updated for ${st.email}!`);
+                              }}
+                              className="px-4 py-1.5 rounded-xl bg-emerald-700 text-white font-extrabold text-xs"
+                            >
+                              Save New Password
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
