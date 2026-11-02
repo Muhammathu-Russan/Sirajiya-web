@@ -793,21 +793,59 @@ export default function App() {
     triggerToast(`Billed monthly fees for ${monthLabel} across ${billedCount} active students.`);
   };
 
-  // Student Fee Payment Handler (Updates Student Arrears + Issues Invoice + Logs to Finance Ledger)
+  // Student Fee Payment Handler (Supports both Auto-Lookup Student ID & Manual Student Input)
   const handleRecordStudentFeePayment = (params: {
     studentId: string;
     amountLkr: number;
     method: PaymentTransaction['method'];
+    manualStudentName?: string;
+    manualNicOrPostalId?: string;
+    manualProgramme?: ProgrammeCode;
+    transferRef?: string;
   }): InvoiceRecord | null => {
-    const targetStudent = students.find((s) => s.studentId === params.studentId);
+    const cleanId = params.studentId.trim().toUpperCase();
+    let targetStudent = students.find(
+      (s) =>
+        s.studentId.toUpperCase() === cleanId ||
+        s.nicOrPostalId.toUpperCase() === cleanId
+    );
+
+    if (!targetStudent && params.manualStudentName?.trim()) {
+      const prog: ProgrammeCode = params.manualProgramme || 'Hifl';
+      const secCode = prog === 'Hifl' ? 'HIFL' : 'KITAB';
+      const seq = String(students.length + 101).padStart(4, '0');
+      const generatedId = cleanId || `SAC-${secCode}-2026-${seq}`;
+      const defaultFee = settings.programmeFees[prog] || 4500;
+      targetStudent = {
+        studentId: generatedId,
+        fullName: params.manualStudentName.trim(),
+        nicOrPostalId: params.manualNicOrPostalId?.trim() || generatedId,
+        dob: '2010-01-01',
+        permanentAddress: 'Thampalakamam, Trincomalee',
+        programme: prog,
+        guardianName: 'Parent / Guardian',
+        relationship: 'Guardian',
+        guardianProfession: 'General',
+        telephone: settings.phone,
+        whatsapp: settings.whatsapp,
+        monthlyFeeLkr: defaultFee,
+        outstandingBalanceLkr: params.amountLkr,
+        advanceCreditLkr: 0,
+        totalPaidLkr: 0,
+        paidThroughMonth: new Date().toISOString().slice(0, 7),
+        enrolledAt: new Date().toISOString().slice(0, 10),
+        status: 'Active'
+      };
+    }
+
     if (!targetStudent) {
-      triggerToast('Student record not found.');
+      triggerToast('Student record not found. Please use Manual Student Input or check the ID.');
       return null;
     }
 
     const txnSeq = String(transactions.length + 1001);
     const txnId = `TXN-SAC-2026-${txnSeq}`;
-    const idempotencyKey = `idem-${params.studentId}-${Date.now()}`;
+    const idempotencyKey = `idem-${targetStudent.studentId}-${Date.now()}`;
 
     const result = processStudentFeePayment({
       student: targetStudent,
@@ -825,9 +863,15 @@ export default function App() {
       return null;
     }
 
-    setStudents((prev) =>
-      prev.map((s) => (s.studentId === params.studentId ? result.updatedStudent! : s))
-    );
+    setStudents((prev) => {
+      const exists = prev.some((s) => s.studentId === result.updatedStudent!.studentId);
+      if (exists) {
+        return prev.map((s) =>
+          s.studentId === result.updatedStudent!.studentId ? result.updatedStudent! : s
+        );
+      }
+      return [result.updatedStudent!, ...prev];
+    });
     setTransactions((prev) => [result.transaction!, ...prev]);
     setInvoices((prev) => [result.invoice!, ...prev]);
 
@@ -839,7 +883,9 @@ export default function App() {
       category: 'Student Fee',
       title: `Student Fee — ${targetStudent.fullName} (${targetStudent.studentId})`,
       partyName: targetStudent.fullName,
-      referenceNumber: result.invoice.invoiceNumber,
+      referenceNumber: params.transferRef?.trim()
+        ? `${result.invoice.invoiceNumber} (${params.transferRef.trim()})`
+        : result.invoice.invoiceNumber,
       method: params.method,
       amountLkr: params.amountLkr,
       recordedBy: isStaffLoggedIn ? activeRole : 'Online Fee Portal',

@@ -996,6 +996,10 @@ interface FeeAndSanthaViewProps {
     studentId: string;
     amountLkr: number;
     method: PaymentTransaction['method'];
+    manualStudentName?: string;
+    manualNicOrPostalId?: string;
+    manualProgramme?: ProgrammeCode;
+    transferRef?: string;
   }) => InvoiceRecord | null;
   onRecordSanthaContribution: (params: {
     fullName: string;
@@ -1014,8 +1018,7 @@ export function FeeAndSanthaView({
   transactions,
   onLookupStudentByIdentifier,
   onRecordStudentFeePayment,
-  onRecordSanthaContribution,
-  triggerToast
+  onRecordSanthaContribution
 }: FeeAndSanthaViewProps) {
   const fp = t.feePortal || {};
   const [mode, setMode] = useState<'student_fee' | 'santha'>('student_fee');
@@ -1029,6 +1032,19 @@ export function FeeAndSanthaView({
   const [customFeeAmount, setCustomFeeAmount] = useState<string>('');
   const [transferReference, setTransferReference] = useState('');
   const [activeInvoice, setActiveInvoice] = useState<InvoiceRecord | null>(null);
+
+  // Manual Student Fee Entry State (when Student ID is not found via Auto-Lookup or user prefers Manual Input)
+  const [showManualStudentEntry, setShowManualStudentEntry] = useState(false);
+  const [manualStName, setManualStName] = useState('');
+  const [manualStIdOrNic, setManualStIdOrNic] = useState('');
+  const [manualStProgramme, setManualStProgramme] = useState<ProgrammeCode>('Hifl');
+  const [manualStAmount, setManualStAmount] = useState<string>(
+    String(settings.programmeFees.Hifl || 4500)
+  );
+  const [manualStMethod, setManualStMethod] = useState<PaymentTransaction['method']>(
+    'Bank Transfer Verified'
+  );
+  const [manualStRef, setManualStRef] = useState('');
 
   // Old Student Contribution (சந்தா) State
   const [santhaName, setSanthaName] = useState('');
@@ -1056,6 +1072,7 @@ export function FeeAndSanthaView({
       const remoteFound = await onLookupStudentByIdentifier(q);
       if (remoteFound) {
         setMatchedStudent(remoteFound);
+        setShowManualStudentEntry(false);
         setLookupMessage('');
         setCustomFeeAmount(String(remoteFound.monthlyFeeLkr));
         setActiveInvoice(null);
@@ -1070,11 +1087,13 @@ export function FeeAndSanthaView({
 
     if (found) {
       setMatchedStudent(found);
+      setShowManualStudentEntry(false);
       setLookupMessage('');
       setCustomFeeAmount(String(found.monthlyFeeLkr));
       setActiveInvoice(null);
     } else {
       setMatchedStudent(null);
+      setManualStIdOrNic(lookupInput.trim());
       setLookupMessage(fp.notFoundMsg);
     }
   };
@@ -1158,12 +1177,33 @@ export function FeeAndSanthaView({
       <div className="no-print">
       {mode === 'student_fee' ? (
         <div className="space-y-8">
-          {/* Rate-Limited Student Lookup Box */}
+          {/* Rate-Limited Student Lookup Box + Manual Entry Toggle */}
           <div className="bg-white dark:bg-[#152E26] p-6 sm:p-8 rounded-3xl shadow-xl border border-black/15 space-y-4">
-            <form onSubmit={handleStudentLookup} className="space-y-3">
+            <div className="flex flex-wrap justify-between items-center gap-2">
               <label className="block text-xs sm:text-sm font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
                 {fp.lookupLabel} *
               </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowManualStudentEntry((prev) => !prev);
+                  if (!showManualStudentEntry) {
+                    setMatchedStudent(null);
+                  }
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-[#123C32]/10 dark:bg-white/10 text-[#123C32] dark:text-[#B8A16A] text-xs font-extrabold hover:bg-[#123C32]/20 transition-colors cursor-pointer"
+              >
+                {showManualStudentEntry
+                  ? currentLang === 'ta'
+                    ? '← தானியங்கி மாணவர் தேடல்'
+                    : '← Use Automatic Student ID Lookup'
+                  : currentLang === 'ta'
+                  ? '+ மாணவர் விபரங்களை கைமுறையாக உள்ளிட (Manual Input)'
+                  : '+ Enter Student Details Manually'}
+              </button>
+            </div>
+
+            <form onSubmit={handleStudentLookup} className="space-y-3">
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="relative flex-1">
                   <Search className="w-5 h-5 text-[#123C32] absolute left-4 top-1/2 -translate-y-1/2" />
@@ -1178,7 +1218,7 @@ export function FeeAndSanthaView({
                 </div>
                 <button
                   type="submit"
-                  className="px-7 py-3.5 rounded-2xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shrink-0"
+                  className="px-7 py-3.5 rounded-2xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shrink-0 cursor-pointer"
                 >
                   <UserCheck className="w-4 h-4 text-[#B8A16A]" />
                   <span>{fp.lookupBtn}</span>
@@ -1187,11 +1227,176 @@ export function FeeAndSanthaView({
             </form>
 
             {lookupMessage && (
-              <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 text-amber-950 dark:text-amber-200 text-xs sm:text-sm font-bold">
-                {lookupMessage}
+              <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 text-amber-950 dark:text-amber-200 text-xs sm:text-sm font-bold flex flex-wrap justify-between items-center gap-3">
+                <span>{lookupMessage}</span>
+                {!showManualStudentEntry && (
+                  <button
+                    type="button"
+                    onClick={() => setShowManualStudentEntry(true)}
+                    className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold shrink-0 cursor-pointer"
+                  >
+                    {currentLang === 'ta'
+                      ? 'கைமுறையாக விபரங்களை உள்ளிடவும்'
+                      : 'Enter Student Details Manually →'}
+                  </button>
+                )}
               </div>
             )}
           </div>
+
+          {/* Manual Student Fee Input Form */}
+          {showManualStudentEntry && !matchedStudent && (
+            <div className="bg-white dark:bg-[#152E26] p-6 sm:p-8 rounded-3xl shadow-xl border-2 border-[#B8A16A]/60 space-y-5 text-xs sm:text-sm">
+              <div className="border-b border-black/15 pb-3 flex flex-wrap justify-between items-center gap-2">
+                <div>
+                  <div className="text-xs font-mono font-extrabold text-[#B8A16A] uppercase">
+                    Manual Student Fee Entry
+                  </div>
+                  <h2 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                    {currentLang === 'ta'
+                      ? 'மாணவர் கட்டணம் — கைமுறைப் பதிவு'
+                      : currentLang === 'ar'
+                      ? 'إدخال رسوم الطالب يدوياً'
+                      : 'Manual Student Fee Payment & Receipt'}
+                  </h2>
+                </div>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const amt = Number(manualStAmount);
+                  if (!manualStName.trim() || !amt || amt <= 0) return;
+                  const inv = onRecordStudentFeePayment({
+                    studentId: manualStIdOrNic.trim(),
+                    amountLkr: amt,
+                    method: manualStMethod,
+                    manualStudentName: manualStName.trim(),
+                    manualNicOrPostalId: manualStIdOrNic.trim(),
+                    manualProgramme: manualStProgramme,
+                    transferRef: manualStRef.trim() || undefined
+                  });
+                  if (inv) {
+                    setActiveInvoice(inv);
+                    setShowManualStudentEntry(false);
+                    setManualStName('');
+                    setManualStRef('');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                }}
+                className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+              >
+                <div>
+                  <label className="block font-extrabold mb-1" htmlFor="manual-st-name">
+                    {currentLang === 'ta' ? 'மாணவர் முழுப் பெயர் *' : 'Student Full Name *'}
+                  </label>
+                  <input
+                    id="manual-st-name"
+                    type="text"
+                    required
+                    value={manualStName}
+                    onChange={(e) => setManualStName(e.target.value)}
+                    placeholder="Enter student full name"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-extrabold mb-1" htmlFor="manual-st-id">
+                    {currentLang === 'ta'
+                      ? 'மாணவர் எண் / தேசிய அடையாள அட்டை எண் *'
+                      : 'Student ID or NIC / Postal ID *'}
+                  </label>
+                  <input
+                    id="manual-st-id"
+                    type="text"
+                    required
+                    value={manualStIdOrNic}
+                    onChange={(e) => setManualStIdOrNic(e.target.value)}
+                    placeholder="e.g. SAC-HIFL-2026-0001 or NIC"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-extrabold mb-1" htmlFor="manual-st-prog">
+                    {fp.programmeLabel || 'Programme Section *'}
+                  </label>
+                  <select
+                    id="manual-st-prog"
+                    value={manualStProgramme}
+                    onChange={(e) => {
+                      const p = e.target.value as ProgrammeCode;
+                      setManualStProgramme(p);
+                      setManualStAmount(String(settings.programmeFees[p] || 4500));
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white dark:bg-[#152E26] font-extrabold"
+                  >
+                    <option value="Hifl">Hifl (Hifz — ஹிப்ழ் பிரிவு)</option>
+                    <option value="Shareeah">Kitab (Shareeah — கிதாப் பிரிவு)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-extrabold mb-1" htmlFor="manual-st-amt">
+                    {fp.amountLabel || 'Fee Amount to Pay (LKR) *'}
+                  </label>
+                  <input
+                    id="manual-st-amt"
+                    type="number"
+                    min={100}
+                    required
+                    value={manualStAmount}
+                    onChange={(e) => setManualStAmount(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-extrabold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-extrabold mb-1" htmlFor="manual-st-method">
+                    {fp.santhaMethodLabel || 'Payment Method'}
+                  </label>
+                  <select
+                    id="manual-st-method"
+                    value={manualStMethod}
+                    onChange={(e) => setManualStMethod(e.target.value as any)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white dark:bg-[#152E26] font-semibold"
+                  >
+                    <option value="Bank Transfer Verified">
+                      {fp.methodBank || 'Direct Bank Transfer / Deposit Slip'}
+                    </option>
+                    <option value="Manual Cash Receipt">
+                      {fp.methodCash || 'Cash / Treasury Office Receipt'}
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-extrabold mb-1" htmlFor="manual-st-ref">
+                    {fp.refLabel || 'Bank Slip / Receipt Reference'}
+                  </label>
+                  <input
+                    id="manual-st-ref"
+                    type="text"
+                    value={manualStRef}
+                    onChange={(e) => setManualStRef(e.target.value)}
+                    placeholder={fp.refPlaceholder || 'Optional bank slip reference'}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-semibold"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 pt-2">
+                  <button
+                    type="submit"
+                    className="w-full py-3.5 rounded-full bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold text-xs sm:text-sm shadow-lg flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <FileCheck className="w-4 h-4 text-[#B8A16A]" />
+                    <span>{fp.paySubmitBtn || 'Submit Payment & Generate Official Invoice'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
 
           {/* Minimal Student Fee Summary & Advance Payment Form */}
           {matchedStudent && (
@@ -1257,7 +1462,8 @@ export function FeeAndSanthaView({
                     const inv = onRecordStudentFeePayment({
                       studentId: matchedStudent.studentId,
                       amountLkr: amt,
-                      method: 'Bank Transfer Verified'
+                      method: 'Bank Transfer Verified',
+                      transferRef: transferReference.trim() || undefined
                     });
                     if (inv) {
                       setActiveInvoice(inv);

@@ -303,8 +303,10 @@ Route::post('/admin/staff', function (Request $request) use ($getKv, $setKv) {
 PHP
 fi
 
-echo "=== [2/4] Building Frontend Production Assets ==="
+echo "=== [2/4] Cleaning Old Build & Building Frontend Production Assets ==="
+rm -rf dist
 npm run build
+chown -R "${SUDO_USER:-ubuntu}:${SUDO_USER:-ubuntu}" . 2>/dev/null || true
 
 echo "=== [3/4] Deploying Built Frontend to Web Roots ==="
 for TARGET_DIR in "/var/www/sirajiyya-ac.lk" "/var/www/html" "/home/ubuntu/college/public"; do

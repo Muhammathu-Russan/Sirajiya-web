@@ -73,6 +73,10 @@ interface AdminDashboardViewProps {
     studentId: string;
     amountLkr: number;
     method: PaymentTransaction['method'];
+    manualStudentName?: string;
+    manualNicOrPostalId?: string;
+    manualProgramme?: ProgrammeCode;
+    transferRef?: string;
   }) => InvoiceRecord | null;
   onRecordSanthaContribution: (params: {
     fullName: string;
@@ -216,6 +220,10 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
   // Admin Fee Recording & Billing State
   const [feeStudentId, setFeeStudentId] = useState('');
+  const [feeManualMode, setFeeManualMode] = useState(false);
+  const [feeManualName, setFeeManualName] = useState('');
+  const [feeManualNic, setFeeManualNic] = useState('');
+  const [feeManualProg, setFeeManualProg] = useState<ProgrammeCode>('Hifl');
   const [feeAmount, setFeeAmount] = useState('4500');
   const [feeMethod, setFeeMethod] = useState<PaymentTransaction['method']>('Manual Cash Receipt');
   const [billingMonthInput, setBillingMonthInput] = useState('2026-11');
@@ -1391,13 +1399,34 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                 </div>
               </div>
 
-              {/* Record Manual Cash / Bank Transfer Payment */}
+              {/* Record Manual Cash / Bank Transfer Payment (Supports both Enrolled Dropdown & Manual Input) */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (feeManualMode) {
+                    if (!feeManualName.trim()) {
+                      triggerToast('Please enter the Student Full Name for manual payment.');
+                      return;
+                    }
+                    const inv = onRecordStudentFeePayment({
+                      studentId: feeManualNic.trim(),
+                      amountLkr: Number(feeAmount) || 0,
+                      method: feeMethod,
+                      manualStudentName: feeManualName.trim(),
+                      manualNicOrPostalId: feeManualNic.trim(),
+                      manualProgramme: feeManualProg
+                    });
+                    if (inv) {
+                      setSelectedInvoice(inv);
+                      setFeeManualName('');
+                      setFeeManualNic('');
+                    }
+                    return;
+                  }
+
                   const targetId = feeStudentId || students[0]?.studentId;
                   if (!targetId) {
-                    triggerToast('Please enrol or select a student first.');
+                    triggerToast('Please select a student or switch to Manual Student Input.');
                     return;
                   }
                   const inv = onRecordStudentFeePayment({
@@ -1411,45 +1440,104 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                 }}
                 className="p-5 rounded-2xl border-2 border-[#123C32]/15 bg-[#F7F5EF]/50 space-y-4"
               >
-                <h3 className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
-                  Record Student Fee Payment (Cash / Bank Transfer) & Issue Official Invoice
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <select
-                    value={feeStudentId}
-                    onChange={(e) => {
-                      setFeeStudentId(e.target.value);
-                      const st = students.find((s) => s.studentId === e.target.value);
-                      if (st) setFeeAmount(String(st.outstandingBalanceLkr || st.monthlyFeeLkr));
-                    }}
-                    className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                <div className="flex flex-wrap justify-between items-center gap-2">
+                  <h3 className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
+                    Record Student Fee Payment (Cash / Bank Transfer) & Issue Official Invoice
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setFeeManualMode((prev) => !prev)}
+                    className="px-3 py-1.5 rounded-xl bg-[#123C32]/10 text-[#123C32] dark:text-[#B8A16A] font-extrabold text-xs cursor-pointer"
                   >
-                    <option value="">Select Enrolled Student</option>
-                    {students.map((s) => (
-                      <option key={s.studentId} value={s.studentId}>
-                        {s.studentId} — {s.fullName} (Arrears: LKR {s.outstandingBalanceLkr})
-                      </option>
-                    ))}
-                  </select>
-
-                  <input
-                    type="number"
-                    min={100}
-                    value={feeAmount}
-                    onChange={(e) => setFeeAmount(e.target.value)}
-                    placeholder="Amount (LKR)"
-                    className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
-                  />
-
-                  <select
-                    value={feeMethod}
-                    onChange={(e) => setFeeMethod(e.target.value as any)}
-                    className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
-                  >
-                    <option value="Manual Cash Receipt">Manual Cash Receipt</option>
-                    <option value="Bank Transfer Verified">Bank Transfer Verified</option>
-                  </select>
+                    {feeManualMode ? '← Select From Enrolled Students' : '+ Manual Student Input'}
+                  </button>
                 </div>
+
+                {feeManualMode ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      required
+                      value={feeManualName}
+                      onChange={(e) => setFeeManualName(e.target.value)}
+                      placeholder="Student Full Name *"
+                      className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={feeManualNic}
+                      onChange={(e) => setFeeManualNic(e.target.value)}
+                      placeholder="Student ID or NIC *"
+                      className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                    <select
+                      value={feeManualProg}
+                      onChange={(e) => {
+                        const p = e.target.value as ProgrammeCode;
+                        setFeeManualProg(p);
+                        setFeeAmount(String(settings.programmeFees[p] || 4500));
+                      }}
+                      className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-extrabold"
+                    >
+                      <option value="Hifl">Hifl (Hifz)</option>
+                      <option value="Shareeah">Kitab (Shareeah)</option>
+                    </select>
+                    <input
+                      type="number"
+                      min={100}
+                      value={feeAmount}
+                      onChange={(e) => setFeeAmount(e.target.value)}
+                      placeholder="Amount (LKR)"
+                      className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
+                    />
+                    <select
+                      value={feeMethod}
+                      onChange={(e) => setFeeMethod(e.target.value as any)}
+                      className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                    >
+                      <option value="Manual Cash Receipt">Manual Cash Receipt</option>
+                      <option value="Bank Transfer Verified">Bank Transfer Verified</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <select
+                      value={feeStudentId}
+                      onChange={(e) => {
+                        setFeeStudentId(e.target.value);
+                        const st = students.find((s) => s.studentId === e.target.value);
+                        if (st) setFeeAmount(String(st.outstandingBalanceLkr || st.monthlyFeeLkr));
+                      }}
+                      className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                    >
+                      <option value="">Select Enrolled Student</option>
+                      {students.map((s) => (
+                        <option key={s.studentId} value={s.studentId}>
+                          {s.studentId} — {s.fullName} (Arrears: LKR {s.outstandingBalanceLkr})
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      type="number"
+                      min={100}
+                      value={feeAmount}
+                      onChange={(e) => setFeeAmount(e.target.value)}
+                      placeholder="Amount (LKR)"
+                      className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
+                    />
+
+                    <select
+                      value={feeMethod}
+                      onChange={(e) => setFeeMethod(e.target.value as any)}
+                      className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                    >
+                      <option value="Manual Cash Receipt">Manual Cash Receipt</option>
+                      <option value="Bank Transfer Verified">Bank Transfer Verified</option>
+                    </select>
+                  </div>
+                )}
 
                 <button
                   type="submit"
@@ -2748,6 +2836,80 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       value={settings.email}
                       onChange={(e) => setSettings((s) => ({ ...s, email: e.target.value }))}
                       className="w-full px-3 py-2 rounded-xl border border-black/25 font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-extrabold mb-1">Intake Open Date</label>
+                    <input
+                      type="date"
+                      value={settings.intakeOpenDate}
+                      onChange={(e) => setSettings((s) => ({ ...s, intakeOpenDate: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-extrabold mb-1">Intake Close Date</label>
+                    <input
+                      type="date"
+                      value={settings.intakeCloseDate}
+                      onChange={(e) => setSettings((s) => ({ ...s, intakeCloseDate: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-extrabold mb-1">Bank Name</label>
+                    <input
+                      type="text"
+                      value={settings.bankDetails.bankName}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          bankDetails: { ...s.bankDetails, bankName: e.target.value }
+                        }))
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-extrabold mb-1">Bank Account Name</label>
+                    <input
+                      type="text"
+                      value={settings.bankDetails.accountName}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          bankDetails: { ...s.bankDetails, accountName: e.target.value }
+                        }))
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-extrabold mb-1">Account Number / Treasury Contact</label>
+                    <input
+                      type="text"
+                      value={settings.bankDetails.accountNumber}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          bankDetails: { ...s.bankDetails, accountNumber: e.target.value }
+                        }))
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 font-mono font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-extrabold mb-1">Bank Branch</label>
+                    <input
+                      type="text"
+                      value={settings.bankDetails.branch}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          bankDetails: { ...s.bankDetails, branch: e.target.value }
+                        }))
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-black/25 font-bold"
                     />
                   </div>
                 </div>
