@@ -1205,15 +1205,15 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="flex items-center gap-2 text-left rtl:text-right shrink-0 cursor-pointer"
+            className="flex items-center gap-3 text-left rtl:text-right shrink-0 cursor-pointer"
           >
             <img
               src="/assets/aistudio/logo_501c7ab4.png"
               alt="Sirajiyya Arabic College Logo"
               referrerPolicy="no-referrer"
-              className="w-10 h-10 rounded-xl object-contain bg-white p-0.5 border border-[#B8A16A]/40 shadow-sm shrink-0"
+              className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-contain bg-white p-0.5 border border-[#B8A16A]/40 shadow-sm shrink-0"
             />
-            <span className="text-xs sm:text-sm 2xl:text-base font-extrabold tracking-tight text-[#123C32] dark:text-[#F7F5EF] font-serif whitespace-nowrap">
+            <span className="text-base sm:text-xl lg:text-2xl font-extrabold tracking-tight text-[#123C32] dark:text-[#F7F5EF] font-serif whitespace-nowrap">
               {settings.collegeName[currentLang] || settings.collegeName.en}
             </span>
           </button>
@@ -1221,7 +1221,7 @@ export default function App() {
           {/* Zone 2: Primary Navigation Links */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden xl:flex items-center gap-0.5 text-[11.5px] 2xl:text-xs font-extrabold text-[#171917] dark:text-[#F7F5EF]"
+            className="hidden xl:flex items-center gap-0.5 text-xs font-extrabold text-[#171917] dark:text-[#F7F5EF]"
           >
             {[
               { id: 'home', label: t.nav.home },
@@ -1229,7 +1229,6 @@ export default function App() {
               { id: 'programmes', label: t.nav.programmes },
               { id: 'admissions', label: t.nav.admissions },
               { id: 'fees', label: t.nav.fees },
-              { id: 'donate', label: t.nav.donate || 'Donate' },
               { id: 'library', label: t.nav.library },
               { id: 'masoora', label: t.nav.masoora },
               { id: 'newsEvents', label: t.nav.newsEvents },
@@ -1242,7 +1241,7 @@ export default function App() {
                   setActiveTab(item.id);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className={`px-2 2xl:px-2.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === item.id
                     ? 'bg-[#123C32] text-[#F7F5EF] shadow-sm'
                     : 'hover:bg-[#123C32]/10 dark:hover:bg-white/10'
