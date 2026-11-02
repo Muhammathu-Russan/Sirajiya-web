@@ -301,6 +301,21 @@ Route::post('/admin/staff', function (Request $request) use ($getKv, $setKv) {
     return response()->json(['ok' => false], 400);
 });
 PHP
+  cat << 'WEBPHP' > /home/ubuntu/college/routes/web.php
+<?php
+
+use Illuminate\Support\Facades\Route;
+
+Route::get('/{any?}', function () {
+    $htmlPath = public_path('index.html');
+    if (file_exists($htmlPath)) {
+        return response(file_get_contents($htmlPath), 200)
+            ->header('Content-Type', 'text/html; charset=UTF-8')
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+    return response('Sirajiyya Arabic College Portal Loading...', 200);
+})->where('any', '^(?!api).*$');
+WEBPHP
 fi
 
 echo "=== [2/4] Cleaning Old Build & Building Frontend Production Assets ==="
@@ -308,23 +323,39 @@ rm -rf dist
 npm run build
 chown -R "${SUDO_USER:-ubuntu}:${SUDO_USER:-ubuntu}" . 2>/dev/null || true
 
-echo "=== [3/4] Deploying Built Frontend to Web Roots ==="
-for TARGET_DIR in "/var/www/sirajiyya-ac.lk" "/var/www/html" "/home/ubuntu/college/public"; do
-  if [ -d "$TARGET_DIR" ]; then
-    echo " -> Copying dist/* to $TARGET_DIR"
+echo "=== [3/4] Deploying Built Frontend to All Active Web Roots ==="
+NGINX_ROOTS=$(grep -h -E "^\s*root\s+" /etc/nginx/sites-enabled/* /etc/nginx/conf.d/* 2>/dev/null | awk '{print $2}' | tr -d ';' | sort -u || true)
+ALL_TARGETS="/var/www/sirajiyya-ac.lk /var/www/html /home/ubuntu/college/public $NGINX_ROOTS"
+
+for TARGET_DIR in $ALL_TARGETS; do
+  if [ -n "$TARGET_DIR" ] && [ -d "$TARGET_DIR" ]; then
+    echo " -> Syncing fresh dist/* to $TARGET_DIR"
+    rm -rf "$TARGET_DIR/assets"
     cp -r dist/* "$TARGET_DIR"/
   fi
 done
 
-echo "=== [4/4] Clearing Laravel Cache & Reloading Web Services ==="
-if [ -f "/home/ubuntu/college/artisan" ]; then
-  php /home/ubuntu/college/artisan config:clear || true
-  php /home/ubuntu/college/artisan route:clear || true
-  php /home/ubuntu/college/artisan config:cache || true
-  php /home/ubuntu/college/artisan route:cache || true
+if [ -d "/home/ubuntu/college/resources/views" ]; then
+  for BLADE_FILE in "/home/ubuntu/college/resources/views/welcome.blade.php" "/home/ubuntu/college/resources/views/app.blade.php"; do
+    if [ -f "$BLADE_FILE" ]; then
+      cp dist/index.html "$BLADE_FILE"
+    fi
+  done
 fi
 
-systemctl reload nginx || true
+echo "=== [4/4] Clearing Laravel Cache & Reloading Web Services ==="
+if [ -f "/home/ubuntu/college/artisan" ]; then
+  php /home/ubuntu/college/artisan optimize:clear || true
+  php /home/ubuntu/college/artisan view:clear || true
+  php /home/ubuntu/college/artisan config:clear || true
+  php /home/ubuntu/college/artisan route:clear || true
+fi
+
+if command -v pm2 >/dev/null 2>&1; then
+  pm2 restart all 2>/dev/null || true
+fi
+
+systemctl reload nginx || systemctl restart nginx || true
 systemctl restart php8.3-fpm || systemctl restart php8.2-fpm || true
 
 echo "=== SIRAJIYYA ARABIC COLLEGE SERVER UPDATED SUCCESSFULLY! ==="

@@ -51,8 +51,8 @@ import { PublicViews } from './components/PublicViews';
 import { AdmissionsView, FeeAndSanthaView, DonationView } from './components/AdmissionsAndFeesViews';
 import { AdminDashboardView } from './components/AdminDashboardView';
 
-const STORAGE_KEY = 'sirajiyya_cms_portal_state_v3';
-const AUTH_SESSION_KEY = 'sirajiyya_auth_session_v3';
+const STORAGE_KEY = 'sirajiyya_cms_portal_state_v4';
+const AUTH_SESSION_KEY = 'sirajiyya_auth_session_v4';
 
 const DEFAULT_STAFF_ACCOUNTS: StaffAccount[] = [
   {
@@ -91,6 +91,7 @@ function loadSavedPortalState(): Record<string, any> {
   try {
     const raw =
       localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem('sirajiyya_cms_portal_state_v3') ||
       localStorage.getItem('sirajiyya_cms_portal_state_v2');
     if (raw) {
       const parsed = JSON.parse(raw);
@@ -164,9 +165,14 @@ export default function App() {
 
   // CMS & Institutional State (Synchronously hydrated from localStorage + Server DB)
   const [settings, setSettings] = useState<CollegeSettings>(() => {
-    const saved = initialPortal.settings || INITIAL_SETTINGS;
+    const saved = initialPortal.settings || {};
     return {
+      ...INITIAL_SETTINGS,
       ...saved,
+      bankDetails: {
+        ...INITIAL_SETTINGS.bankDetails,
+        ...(saved.bankDetails || {})
+      },
       email:
         !saved.email ||
         saved.email === 'sirajiyya2002@gmail.com' ||
@@ -181,11 +187,19 @@ export default function App() {
       : AUTHENTIC_PROGRAMMES
   );
   const [translationsState, setTranslationsState] = useState(UI_TRANSLATIONS);
-  const [books, setBooks] = useState<LibraryBook[]>(() =>
-    Array.isArray(initialPortal.books) && initialPortal.books.length > 0
-      ? initialPortal.books
-      : INITIAL_BOOKS
-  );
+  const [books, setBooks] = useState<LibraryBook[]>(() => {
+    const rawBooks: LibraryBook[] =
+      Array.isArray(initialPortal.books) && initialPortal.books.length > 0
+        ? initialPortal.books
+        : INITIAL_BOOKS;
+    return rawBooks.map((book) => {
+      if (book.coverImageUrl) return book;
+      const seedMatch = INITIAL_BOOKS.find((b) => b.id === book.id);
+      return seedMatch?.coverImageUrl
+        ? { ...book, coverImageUrl: seedMatch.coverImageUrl }
+        : book;
+    });
+  });
   const [masooraItems, setMasooraItems] = useState<MasooraItem[]>(() =>
     Array.isArray(initialPortal.masooraItems) && initialPortal.masooraItems.length > 0
       ? initialPortal.masooraItems
@@ -326,21 +340,37 @@ export default function App() {
       .then((data) => {
         if (!data) return;
         if (data.settings) {
-          setSettings({
+          setSettings((prev) => ({
+            ...INITIAL_SETTINGS,
+            ...prev,
             ...data.settings,
+            bankDetails: {
+              ...INITIAL_SETTINGS.bankDetails,
+              ...(prev.bankDetails || {}),
+              ...(data.settings.bankDetails || {})
+            },
             email:
               !data.settings.email ||
               data.settings.email === 'sirajiyya2002@gmail.com' ||
               data.settings.email === 'info@sirajiyya.edu.lk'
                 ? 'info@sirajiyya-ac.lk'
                 : data.settings.email
-          });
+          }));
         }
         if (Array.isArray(data.programmes) && data.programmes.length > 0) {
           setProgrammes(data.programmes);
         }
         if (Array.isArray(data.books) && data.books.length > 0) {
-          setBooks((prev) => mergeArrayByKey(prev, data.books, 'id'));
+          setBooks((prev) => {
+            const merged = mergeArrayByKey(prev, data.books, 'id');
+            return merged.map((book) => {
+              if (book.coverImageUrl) return book;
+              const seedMatch = INITIAL_BOOKS.find((b) => b.id === book.id);
+              return seedMatch?.coverImageUrl
+                ? { ...book, coverImageUrl: seedMatch.coverImageUrl }
+                : book;
+            });
+          });
         }
         if (Array.isArray(data.masooraItems) && data.masooraItems.length > 0) {
           setMasooraItems((prev) => mergeArrayByKey(prev, data.masooraItems, 'id'));
