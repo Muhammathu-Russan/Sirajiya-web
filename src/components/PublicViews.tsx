@@ -549,10 +549,10 @@ export function PublicViews({
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('fees')}
+                onClick={() => setActiveTab('donate')}
                 className="px-6 py-3.5 rounded-full bg-white/15 text-white font-extrabold text-xs sm:text-sm hover:bg-white/25 text-center"
               >
-                {hs.santhaBtn || 'Old Student Contribution (சந்தா)'}
+                {t.hero?.donateBtn || 'Donate Now'}
               </button>
             </div>
           </div>

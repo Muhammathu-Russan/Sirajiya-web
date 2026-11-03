@@ -280,8 +280,8 @@ export default function App() {
     return {
       ...base,
       ...custom,
-      nav: { ...base.nav, ...(custom.nav || {}) },
-      hero: { ...base.hero, ...(custom.hero || {}) },
+      nav: { ...base.nav, ...(custom.nav || {}), fees: base.nav.fees },
+      hero: { ...base.hero, ...(custom.hero || {}), payFeeBtn: base.hero.payFeeBtn },
       stats: { ...base.stats, ...(custom.stats || {}) },
       sections: { ...base.sections, ...(custom.sections || {}) },
       homeSection: { ...base.homeSection, ...(custom.homeSection || {}) },
@@ -291,7 +291,12 @@ export default function App() {
       newsPage: { ...base.newsPage, ...(custom.newsPage || {}) },
       contactPage: { ...base.contactPage, ...(custom.contactPage || {}) },
       admission: { ...base.admission, ...(custom.admission || {}) },
-      feePortal: { ...base.feePortal, ...(custom.feePortal || {}) },
+      feePortal: {
+        ...base.feePortal,
+        ...(custom.feePortal || {}),
+        title: base.feePortal.title,
+        subtitle: base.feePortal.subtitle
+      },
       donationPage: { ...base.donationPage, ...(custom.donationPage || {}) },
       footer: { ...base.footer, ...(custom.footer || {}) }
     };

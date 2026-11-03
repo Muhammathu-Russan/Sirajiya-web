@@ -558,7 +558,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       about: 'About Us',
       programmes: 'Programmes',
       admissions: 'Admission',
-      fees: 'Fee & Santha',
+      fees: 'Fee Payment',
       library: 'Digital Library',
       masoora: 'Masoora',
       newsEvents: 'News & Events',
@@ -572,7 +572,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       description:
         'Located at Siraj Nagar, Thampalakamam, Trincomalee, Sirajiyya Arabic College nurtures students in two dedicated residential programmes: Hifl (Hifz) and Kitab (Shareeah).',
       applyBtn: 'Apply for Admission',
-      payFeeBtn: 'Fee Payment & Santha',
+      payFeeBtn: 'Student Fee Payment',
       donateBtn: 'Donate Now',
       exploreBtn: 'Explore Programmes'
     },
@@ -583,7 +583,6 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       browseBooks: 'Browse Books',
       openMasoora: 'Open Community',
       viewMapBtn: 'View Map & Contact Office',
-      santhaBtn: 'Old Student Contribution (சந்தா)',
       establishedLabel: 'Established',
       studentsLabel: 'Enrolled Students',
       facultyLabel: 'Academic Faculty'
@@ -714,10 +713,9 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
     },
     feePortal: {
       officeBadge: 'Bursar & Treasury Office',
-      title: 'Student Fee Payment & Old Student Contribution (சந்தா)',
-      subtitle: 'Verify student fee records using Student ID, NIC, or Postal ID, or make an Old Student Contribution (சந்தா).',
+      title: 'Student Monthly Fee Payment',
+      subtitle: 'Verify student fee records using Student ID, NIC, or Postal ID, or enter student payment details manually.',
       studentTab: 'Student Monthly Fee Payment',
-      santhaTab: 'Old Student Contribution (சந்தா)',
       lookupLabel: 'Enter Student ID, NIC Number, or Postal ID',
       lookupPlaceholder: 'Enter Student ID (SAC-...) or NIC / Postal ID',
       lookupBtn: 'Verify Student Record',
@@ -794,7 +792,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       about: 'எங்களைப் பற்றி',
       programmes: 'கல்விப் பிரிவுகள்',
       admissions: 'மாணவர் சேர்க்கை',
-      fees: 'கட்டணம் & சந்தா',
+      fees: 'மாணவர் கட்டணம்',
       library: 'டிஜிட்டல் நூலகம்',
       masoora: 'மஸூரா',
       newsEvents: 'செய்திகள் & நிகழ்வுகள்',
@@ -808,7 +806,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       description:
         'திருகோணமலை தம்பலகாமம் சிராஜ் நகரில் அமைந்துள்ள ஸிராஜிய்யா அரபுக் கல்லூரி, ஹிப்ழ் (Hifl) மற்றும் கிதாப் (Shareeah) ஆகிய இரு பிரதான உறைவிடக் கல்விப் பிரிவுகளில் சிறந்த மார்க்க அறிஞர்களை உருவாக்குகிறது.',
       applyBtn: 'மாணவர் சேர்க்கை விண்ணப்பம்',
-      payFeeBtn: 'கட்டணம் & பழைய மாணவர் சந்தா',
+      payFeeBtn: 'மாணவர் மாதாந்த கட்டணம்',
       donateBtn: 'நன்கொடை வழங்க',
       exploreBtn: 'கல்விப் பிரிவுகளைப் பார்க்க'
     },
@@ -819,7 +817,6 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       browseBooks: 'நூல்களைப் பார்க்க',
       openMasoora: 'மஸூரா தளம்',
       viewMapBtn: 'வரைபடம் & அலுவலகத் தொடர்பு',
-      santhaBtn: 'பழைய மாணவர் சந்தா (Santha)',
       establishedLabel: 'நிறுவப்பட்ட ஆண்டு',
       studentsLabel: 'கற்கும் மாணவர்கள்',
       facultyLabel: 'ஆசிரியர் குழாம்'
@@ -950,10 +947,9 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
     },
     feePortal: {
       officeBadge: 'நிதி மற்றும் கணக்காளர் பிரிவு',
-      title: 'மாணவர் மாதாந்த கட்டணம் & பழைய மாணவர் சந்தா',
-      subtitle: 'மாணவர் அடையாள எண் (Student ID), NIC அல்லது தபால் அடையாள அட்டை மூலம் கட்டண விபரங்களைப் பார்க்கலாம் அல்லது பழைய மாணவர் சந்தா வழங்கலாம்.',
+      title: 'மாணவர் மாதாந்த கட்டணம்',
+      subtitle: 'மாணவர் அடையாள எண் (Student ID), NIC அல்லது தபால் அடையாள அட்டை மூலம் கட்டண விபரங்களைப் பார்க்கலாம் அல்லது செலுத்தலாம்.',
       studentTab: 'மாணவர் மாதாந்த கட்டணம்',
-      santhaTab: 'பழைய மாணவர் சந்தா (Santha)',
       lookupLabel: 'மாணவர் எண் (Student ID), NIC அல்லது தபால் அடையாள அட்டை இலக்கம்',
       lookupPlaceholder: 'Student ID (SAC-...) அல்லது NIC / Postal ID உள்ளிடுக',
       lookupBtn: 'மாணவர் விபரத்தைத் தேடுக',
@@ -1030,7 +1026,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       about: 'عن الكلية',
       programmes: 'الأقسام العلمية',
       admissions: 'القبول والتسجيل',
-      fees: 'الرسوم ومساهمة الخريجين',
+      fees: 'الرسوم الدراسية',
       library: 'المكتبة الرقمية',
       masoora: 'بوابة مسورة',
       newsEvents: 'الأخبار والفعاليات',
@@ -1044,7 +1040,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       description:
         'تقع الكلية العربية السراجية في سراج نغار، تامبالاكامام، ترينكومالي، سريلانكا، وتضم قسمين علميين رئيسيين: قسم تحفيظ القرآن الكريم (الحفظ) وقسم العلوم الشرعية (الكتاب).',
       applyBtn: 'التقديم للقبول الآن',
-      payFeeBtn: 'سداد الرسوم ومساهمة الخريجين',
+      payFeeBtn: 'سداد الرسوم الدراسية',
       donateBtn: 'تبرع للكلية',
       exploreBtn: 'تصفح الأقسام العلمية'
     },
@@ -1055,7 +1051,6 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       browseBooks: 'تصفح الكتب',
       openMasoora: 'فتح بوابة المجتمع',
       viewMapBtn: 'عرض الخريطة والتواصل',
-      santhaBtn: 'مساهمة الطلاب القدامى (سندا)',
       establishedLabel: 'تأسست عام',
       studentsLabel: 'الطلاب المسجلون',
       facultyLabel: 'الهيئة التدريسية'
@@ -1186,10 +1181,9 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
     },
     feePortal: {
       officeBadge: 'مكتب الشؤون المالية والخزينة',
-      title: 'سداد الرسوم الدراسية ومساهمة الطلاب القدامى (سندا)',
-      subtitle: 'استعلم عن رسوم الطالب باستخدام رقم الطالب أو رقم الهوية، أو قدم مساهمة الطلاب القدامى (سندا).',
+      title: 'سداد الرسوم الدراسية الشهرية',
+      subtitle: 'استعلم عن رسوم الطالب باستخدام رقم الطالب أو رقم الهوية وسدد الرسوم الشهرية بسهولة.',
       studentTab: 'سداد رسوم الطلاب الشهرية',
-      santhaTab: 'مساهمة الطلاب القدامى (சந்தா)',
       lookupLabel: 'أدخل رقم الطالب أو رقم الهوية الوطنية أو البريدية',
       lookupPlaceholder: 'أدخل رقم الطالب (SAC-...) أو رقم الهوية',
       lookupBtn: 'التحقق من سجل الطالب',

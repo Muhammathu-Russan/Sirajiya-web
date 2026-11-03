@@ -1017,11 +1017,9 @@ export function FeeAndSanthaView({
   students,
   transactions,
   onLookupStudentByIdentifier,
-  onRecordStudentFeePayment,
-  onRecordSanthaContribution
+  onRecordStudentFeePayment
 }: FeeAndSanthaViewProps) {
   const fp = t.feePortal || {};
-  const [mode, setMode] = useState<'student_fee' | 'santha'>('student_fee');
 
   // Student Fee Lookup State (Rate-limited — NEVER lists students publicly)
   const [lookupInput, setLookupInput] = useState('');
@@ -1045,14 +1043,6 @@ export function FeeAndSanthaView({
     'Bank Transfer Verified'
   );
   const [manualStRef, setManualStRef] = useState('');
-
-  // Old Student Contribution (சந்தா) State
-  const [santhaName, setSanthaName] = useState('');
-  const [santhaNic, setSanthaNic] = useState('');
-  const [santhaAmount, setSanthaAmount] = useState('');
-  const [santhaMethod, setSanthaMethod] = useState<PaymentTransaction['method']>(
-    'Bank Transfer Verified'
-  );
 
   const handleStudentLookup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1119,40 +1109,6 @@ export function FeeAndSanthaView({
         </p>
       </div>
 
-      {/* Mode Switcher (Hidden when printing invoice — Item 6) */}
-      <div className="no-print flex justify-center">
-        <div className="inline-flex p-1.5 rounded-2xl bg-white dark:bg-[#152E26] border border-black/15 shadow-sm gap-1">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('student_fee');
-              setActiveInvoice(null);
-            }}
-            className={`px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 ${
-              mode === 'student_fee'
-                ? 'bg-[#123C32] text-[#F7F5EF] shadow'
-                : 'text-[#123C32] dark:text-[#F7F5EF] hover:bg-black/5'
-            }`}
-          >
-            {fp.studentTab}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('santha');
-              setActiveInvoice(null);
-            }}
-            className={`px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-colors whitespace-nowrap shrink-0 ${
-              mode === 'santha'
-                ? 'bg-[#123C32] text-[#F7F5EF] shadow'
-                : 'text-[#123C32] dark:text-[#F7F5EF] hover:bg-black/5'
-            }`}
-          >
-            {fp.santhaTab}
-          </button>
-        </div>
-      </div>
-
       {/* Generated Official Invoice Display */}
       {activeInvoice && (
         <div className="space-y-4">
@@ -1175,7 +1131,6 @@ export function FeeAndSanthaView({
 
       {/* Payment Options & Forms (Strictly hidden when printing an invoice — Item 6) */}
       <div className="no-print">
-      {mode === 'student_fee' ? (
         <div className="space-y-8">
           {/* Rate-Limited Student Lookup Box + Manual Entry Toggle */}
           <div className="bg-white dark:bg-[#152E26] p-6 sm:p-8 rounded-3xl shadow-xl border border-black/15 space-y-4">
@@ -1557,112 +1512,6 @@ export function FeeAndSanthaView({
             </div>
           )}
         </div>
-      ) : (
-        /* Old Student Contribution (சந்தா / Santha) Option */
-        <div className="bg-white dark:bg-[#152E26] p-6 sm:p-10 rounded-3xl shadow-xl border border-black/15 space-y-6">
-          <div className="flex items-center gap-3 border-b border-black/15 pb-4">
-            <Heart className="w-7 h-7 text-[#B8A16A] shrink-0" />
-            <div>
-              <h2 className="text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                {fp.santhaHeading}
-              </h2>
-              <p className="text-xs sm:text-sm font-semibold text-[#171917]/80 dark:text-white/80">
-                {fp.santhaSubheading}
-              </p>
-            </div>
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const inv = onRecordSanthaContribution({
-                fullName: santhaName,
-                nicOrPostalId: santhaNic,
-                amountLkr: Number(santhaAmount),
-                method: santhaMethod
-              });
-              if (inv) {
-                setActiveInvoice(inv);
-                setSanthaName('');
-                setSanthaNic('');
-                setSanthaAmount('');
-              }
-            }}
-            className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm"
-          >
-            <div>
-              <label className="block font-extrabold mb-1" htmlFor="santha-name">
-                {fp.santhaNameLabel}
-              </label>
-              <input
-                id="santha-name"
-                type="text"
-                required
-                value={santhaName}
-                onChange={(e) => setSanthaName(e.target.value)}
-                placeholder={fp.santhaNamePlaceholder}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-semibold"
-              />
-            </div>
-
-            <div>
-              <label className="block font-extrabold mb-1" htmlFor="santha-nic">
-                {fp.santhaNicLabel}
-              </label>
-              <input
-                id="santha-nic"
-                type="text"
-                required
-                value={santhaNic}
-                onChange={(e) => setSanthaNic(e.target.value)}
-                placeholder={fp.santhaNicPlaceholder}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-bold"
-              />
-            </div>
-
-            <div>
-              <label className="block font-extrabold mb-1" htmlFor="santha-amount">
-                {fp.santhaAmountLabel}
-              </label>
-              <input
-                id="santha-amount"
-                type="number"
-                min={1}
-                required
-                value={santhaAmount}
-                onChange={(e) => setSanthaAmount(e.target.value)}
-                placeholder={fp.santhaAmountPlaceholder}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-[#F7F5EF]/60 dark:bg-black/20 font-mono font-extrabold"
-              />
-            </div>
-
-            <div>
-              <label className="block font-extrabold mb-1" htmlFor="santha-method">
-                {fp.santhaMethodLabel}
-              </label>
-              <select
-                id="santha-method"
-                value={santhaMethod}
-                onChange={(e) => setSanthaMethod(e.target.value as any)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white dark:bg-[#152E26] font-semibold"
-              >
-                <option value="Bank Transfer Verified">{fp.methodBank}</option>
-                <option value="Manual Cash Receipt">{fp.methodCash}</option>
-              </select>
-            </div>
-
-            <div className="sm:col-span-2 pt-2">
-              <button
-                type="submit"
-                className="w-full py-3.5 rounded-full bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold text-xs sm:text-sm shadow-lg flex items-center justify-center gap-2"
-              >
-                <FileCheck className="w-4 h-4 text-[#B8A16A]" />
-                <span>{fp.santhaSubmitBtn}</span>
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
       </div>
     </div>
   );

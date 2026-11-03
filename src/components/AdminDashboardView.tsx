@@ -534,13 +534,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
                 <div className="p-5 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15">
                   <div className="text-xs text-[#171917]/75 dark:text-white/75 font-extrabold">
-                    Total Gross Income (Fees + Santha + Donations)
+                    Total Gross Income (Fees & Donations)
                   </div>
                   <div className="text-2xl font-mono font-extrabold text-emerald-800 dark:text-emerald-400 mt-1">
                     LKR {totalGrossIncome.toLocaleString()}
                   </div>
                   <div className="text-xs font-bold text-[#171917]/70 dark:text-white/70 mt-1">
-                    Fees: LKR {totalFeesCollected.toLocaleString()} • Santha: LKR {totalSanthaCollected.toLocaleString()}
+                    Fees: LKR {totalFeesCollected.toLocaleString()} • Donations: LKR {totalSanthaCollected.toLocaleString()}
                   </div>
                 </div>
 
@@ -1601,7 +1601,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     6. College Finance, Income & Expense Ledger
                   </h2>
                   <p className="font-bold text-[#171917]/75 dark:text-white/75">
-                    Complete financial tracking for Student Fees, Old Student Santha (சந்தா), General Donations, and College Operating Expenses.
+                    Complete financial tracking for Student Fees, General Donations, and College Operating Expenses.
                   </p>
                 </div>
                 <button
@@ -1641,7 +1641,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     LKR {totalGrossIncome.toLocaleString()}
                   </div>
                   <div className="text-[11px] font-bold text-emerald-800/80 mt-0.5">
-                    Fees: {totalFeesCollected.toLocaleString()} | Santha: {totalSanthaCollected.toLocaleString()} | Other: {totalOtherIncome.toLocaleString()}
+                    Fees: {totalFeesCollected.toLocaleString()} | Donations: {totalSanthaCollected.toLocaleString()} | Other: {totalOtherIncome.toLocaleString()}
                   </div>
                 </div>
 
@@ -1737,7 +1737,6 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                           <option value="General Donation / Sadaqah">General Donation / Sadaqah</option>
                           <option value="Lillah / Waqf Fund">Lillah / Waqf Fund</option>
                           <option value="Student Fee">Student Fee</option>
-                          <option value="Old Student Santha">Old Student Santha (சந்தா)</option>
                           <option value="Other">Other Income</option>
                         </>
                       ) : (
@@ -1895,14 +1894,14 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                 )}
               </div>
 
-              {/* Student Fee & Santha Transactions Table */}
+              {/* Student Fee & Donation Transactions Table */}
               <div className="space-y-2 pt-4 border-t border-black/15">
                 <h3 className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
-                  Student Fee & Old Student Santha (சந்தா) Receipts ({transactions.length})
+                  Student Fee & Donation Receipts ({transactions.length})
                 </h3>
                 {transactions.length === 0 ? (
                   <div className="p-6 text-center font-bold text-black/55 bg-[#F7F5EF]/40 rounded-2xl">
-                    No fee or Santha receipts recorded yet.
+                    No fee or donation receipts recorded yet.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
