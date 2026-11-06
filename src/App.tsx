@@ -291,6 +291,8 @@ export default function App() {
   const isFirstRenderRef = useRef<boolean>(true);
   const isApplyingRemoteRef = useRef<boolean>(false);
   const hasHydratedFromServerRef = useRef<boolean>(false);
+  const isSyncingToServerRef = useRef<boolean>(false);
+  const lastLocalEditAtRef = useRef<number>(0);
 
   // Merge translations so newly added keys in UI_TRANSLATIONS are always present
   const t = useMemo(() => {
@@ -359,7 +361,8 @@ export default function App() {
 
   // Helper to build and sync current state to localStorage + Server Database (/api/admin/sync)
   const syncStateToServerAndStorage = (customUpdatedAt?: number) => {
-    const ts = customUpdatedAt ?? updatedAtRef.current;
+    const ts = customUpdatedAt ?? (updatedAtRef.current || Date.now());
+    updatedAtRef.current = ts;
     const fullPayload = {
       updatedAt: ts,
       settings,
@@ -404,6 +407,7 @@ export default function App() {
       'Cache-Control': 'no-cache'
     };
     if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
+    isSyncingToServerRef.current = true;
     fetch(`/api/admin/sync?_t=${Date.now()}`, {
       method: 'POST',
       headers,
@@ -412,7 +416,6 @@ export default function App() {
     })
       .then((res) => {
         if (!res.ok && res.status === 413) {
-          // Fallback if proxy rejected oversized PDF payload: still save book metadata, cover & online content
           const fallbackPayload = {
             ...fullPayload,
             books: books.map((b) => ({
@@ -430,15 +433,25 @@ export default function App() {
         }
         return res;
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        isSyncingToServerRef.current = false;
+      });
   };
 
-  // Apply server snapshot when server state is newer or local state is uninitialized
+  // Apply server snapshot safely without overwriting in-flight local edits
   const applyServerSnapshotIfNewer = (data: Record<string, any>) => {
     if (!data || typeof data !== 'object') {
       hasHydratedFromServerRef.current = true;
       return;
     }
+
+    // Never overwrite local state if a save POST is currently in flight or just occurred
+    if (isSyncingToServerRef.current || Date.now() - lastLocalEditAtRef.current < 2500) {
+      hasHydratedFromServerRef.current = true;
+      return;
+    }
+
     const remoteUpdatedAt = Number(data.updatedAt) || 0;
     const localUpdatedAt = updatedAtRef.current;
 
@@ -449,19 +462,29 @@ export default function App() {
       (Array.isArray(data.students) && data.students.length > 0) ||
       (Array.isArray(data.applications) && data.applications.length > 0);
 
-    // If local browser has newer saved changes than server, push local changes to server
-    if (localUpdatedAt > 0 && remoteUpdatedAt < localUpdatedAt) {
-      hasHydratedFromServerRef.current = true;
-      syncStateToServerAndStorage(localUpdatedAt);
-      return;
-    }
-
-    if (!serverHasData && localUpdatedAt > 0) {
-      hasHydratedFromServerRef.current = true;
-      return;
+    if (hasHydratedFromServerRef.current) {
+      // Already hydrated in this tab: only apply if server has a strictly newer timestamp
+      if (remoteUpdatedAt <= localUpdatedAt) {
+        if (localUpdatedAt > 0 && remoteUpdatedAt < localUpdatedAt) {
+          syncStateToServerAndStorage(localUpdatedAt);
+        }
+        return;
+      }
+    } else {
+      // First hydration on page load: if server has never been synced (remoteUpdatedAt === 0) and local has data, push local to server
+      if (remoteUpdatedAt === 0 && localUpdatedAt > 0) {
+        hasHydratedFromServerRef.current = true;
+        syncStateToServerAndStorage(localUpdatedAt);
+        return;
+      }
+      if (!serverHasData) {
+        hasHydratedFromServerRef.current = true;
+        return;
+      }
     }
 
     isApplyingRemoteRef.current = true;
+    hasHydratedFromServerRef.current = true;
     if (remoteUpdatedAt > 0) {
       updatedAtRef.current = remoteUpdatedAt;
     }
@@ -541,29 +564,49 @@ export default function App() {
       }));
     }
 
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          ...data,
+          updatedAt: remoteUpdatedAt || updatedAtRef.current
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+
     setTimeout(() => {
       isApplyingRemoteRef.current = false;
-      hasHydratedFromServerRef.current = true;
-    }, 120);
+    }, 30);
   };
 
-  // 1. Fetch & Hydrate Server Database State on Mount and Tab Navigation
+  // 1. Fetch & Hydrate Server Database State on Mount, Tab Navigation, and Window Focus
   useEffect(() => {
-    fetch(`/api/public/bootstrap?_t=${Date.now()}`, {
-      cache: 'no-store',
-      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' }
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data) {
-          applyServerSnapshotIfNewer(data);
-        } else {
-          hasHydratedFromServerRef.current = true;
-        }
+    const pullFromServer = () => {
+      if (isSyncingToServerRef.current || Date.now() - lastLocalEditAtRef.current < 2500) {
+        return;
+      }
+      fetch(`/api/public/bootstrap?_t=${Date.now()}`, {
+        cache: 'no-store',
+        headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' }
       })
-      .catch(() => {
-        hasHydratedFromServerRef.current = true;
-      });
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data) {
+            applyServerSnapshotIfNewer(data);
+          } else {
+            hasHydratedFromServerRef.current = true;
+          }
+        })
+        .catch(() => {
+          hasHydratedFromServerRef.current = true;
+        });
+    };
+
+    pullFromServer();
+    window.addEventListener('focus', pullFromServer);
+    return () => window.removeEventListener('focus', pullFromServer);
   }, [activeTab]);
 
   // 2. Fetch full admin records from /api/admin/state when authenticated
@@ -589,11 +632,12 @@ export default function App() {
       isFirstRenderRef.current = false;
       return;
     }
-    if (isApplyingRemoteRef.current || !hasHydratedFromServerRef.current) {
+    if (isApplyingRemoteRef.current) {
       return;
     }
     const nowTs = Date.now();
     updatedAtRef.current = nowTs;
+    lastLocalEditAtRef.current = nowTs;
     syncStateToServerAndStorage(nowTs);
   }, [
     settings,

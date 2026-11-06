@@ -1,330 +1,50 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# 0. Fix SSH key permissions immediately so git fetch/pull never fails with "Permissions 0605 are too open"
+if [ -d "/home/ubuntu/.ssh" ]; then
+  chown -R ubuntu:ubuntu /home/ubuntu/.ssh 2>/dev/null || true
+  chmod 700 /home/ubuntu/.ssh 2>/dev/null || true
+  chmod 600 /home/ubuntu/.ssh/id_* 2>/dev/null || true
+  chmod 644 /home/ubuntu/.ssh/*.pub /home/ubuntu/.ssh/known_hosts 2>/dev/null || true
+fi
+
 # Capture whatever JS/CSS asset names the live local server is currently referencing BEFORE we deploy
 OLD_SERVED_HTML=$(curl -skL http://127.0.0.1 -H "Host: sirajiyya-ac.lk" 2>/dev/null || true)
 OLD_SERVED_JS=$(echo "$OLD_SERVED_HTML" | grep -oE 'index-[A-Za-z0-9_-]+\.js' | head -n 1 || true)
 OLD_SERVED_CSS=$(echo "$OLD_SERVED_HTML" | grep -oE 'index-[A-Za-z0-9_-]+\.css' | head -n 1 || true)
 
-echo "=== [1/5] Configuring Shared Server Database Store & Laravel/PHP API ==="
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+echo "=== [1/5] Configuring Shared Server Database Store (/var/lib/sirajiyya) ==="
 mkdir -p /var/lib/sirajiyya
 chmod 777 /var/lib/sirajiyya
-if [ ! -f /var/lib/sirajiyya/portal_db.json ]; then
-  echo '{"updatedAt":0}' > /var/lib/sirajiyya/portal_db.json
-fi
-chmod 666 /var/lib/sirajiyya/portal_db.json
 
-# If existing Laravel fallback JSON exists, migrate it into /var/lib/sirajiyya/portal_db.json if portal_db.json is empty
-if [ -f "/home/ubuntu/college/storage/app/sirajiyya_kv_fallback.json" ]; then
-  CURRENT_SIZE=$(wc -c < /var/lib/sirajiyya/portal_db.json || echo 0)
-  if [ "$CURRENT_SIZE" -lt 30 ]; then
-    cp -f /home/ubuntu/college/storage/app/sirajiyya_kv_fallback.json /var/lib/sirajiyya/portal_db.json
-    chmod 666 /var/lib/sirajiyya/portal_db.json
+for DB_TARGET in /var/lib/sirajiyya/portal_db.json /var/lib/sirajiyya/sirajiyya-db.json; do
+  if [ ! -f "$DB_TARGET" ]; then
+    echo '{"updatedAt":0}' > "$DB_TARGET"
   fi
-fi
+  chmod 666 "$DB_TARGET"
+done
 
-# Create standalone PHP API & SPA router (/var/lib/sirajiyya/router.php) so ANY Nginx root works with /api/*
-cat << 'ROUTERPHP' > /var/lib/sirajiyya/router.php
-<?php
-$uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+# Migrate any existing non-empty database file into /var/lib/sirajiyya if current store is empty
+for EXISTING_CANDIDATE in \
+  "/home/ubuntu/college/storage/app/sirajiyya_kv_fallback.json" \
+  "$SCRIPT_DIR/.data/sirajiyya-db.json" \
+  "/var/lib/sirajiyya/portal_db.json" \
+  "/var/lib/sirajiyya/sirajiyya-db.json"; do
+  if [ -f "$EXISTING_CANDIDATE" ]; then
+    CAND_SIZE=$(wc -c < "$EXISTING_CANDIDATE" 2>/dev/null || echo 0)
+    PORTAL_SIZE=$(wc -c < /var/lib/sirajiyya/portal_db.json 2>/dev/null || echo 0)
+    if [ "$CAND_SIZE" -gt 50 ] && [ "$PORTAL_SIZE" -lt 50 ]; then
+      cp -f "$EXISTING_CANDIDATE" /var/lib/sirajiyya/portal_db.json
+      cp -f "$EXISTING_CANDIDATE" /var/lib/sirajiyya/sirajiyya-db.json
+      chmod 666 /var/lib/sirajiyya/portal_db.json /var/lib/sirajiyya/sirajiyya-db.json
+    fi
+  fi
+done
 
-if (strpos($uri, '/api/') === 0 || $uri === '/api') {
-    header('Content-Type: application/json; charset=UTF-8');
-    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-    header('Pragma: no-cache');
-    header('Expires: 0');
-
-    $dbFile = '/var/lib/sirajiyya/portal_db.json';
-    $readStore = function () use ($dbFile): array {
-        if (file_exists($dbFile)) {
-            $raw = @file_get_contents($dbFile);
-            $parsed = json_decode($raw ?: '{}', true);
-            if (is_array($parsed)) return $parsed;
-        }
-        return [];
-    };
-
-    $writeStore = function (array $store) use ($dbFile): void {
-        @file_put_contents($dbFile, json_encode($store, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
-        @chmod($dbFile, 0666);
-        if (is_dir('/home/ubuntu/college/storage/app')) {
-            @file_put_contents('/home/ubuntu/college/storage/app/sirajiyya_kv_fallback.json', json_encode($store, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
-        }
-    };
-
-    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
-    $rawBody = file_get_contents('php://input');
-    $body = json_decode($rawBody ?: '{}', true);
-    if (!is_array($body)) $body = [];
-
-    if ($uri === '/api/health') {
-        $store = $readStore();
-        echo json_encode([
-            'ok' => true,
-            'institution' => 'Sirajiyya Arabic College (MRCA/13/1/AC/135)',
-            'email' => $store['settings']['email'] ?? 'info@sirajiyya-ac.lk',
-            'updatedAt' => (int) ($store['updatedAt'] ?? 0),
-            'counts' => [
-                'books' => isset($store['books']) && is_array($store['books']) ? count($store['books']) : 0,
-                'applications' => isset($store['applications']) && is_array($store['applications']) ? count($store['applications']) : 0,
-                'students' => isset($store['students']) && is_array($store['students']) ? count($store['students']) : 0,
-            ],
-            'timestamp' => gmdate('c'),
-        ]);
-        exit;
-    }
-
-    if ($uri === '/api/public/bootstrap' || $uri === '/api/admin/state') {
-        $store = $readStore();
-        $settings = $store['settings'] ?? null;
-        if (is_array($settings) && (($settings['email'] ?? '') === 'sirajiyya2002@gmail.com' || empty($settings['email']))) {
-            $settings['email'] = 'info@sirajiyya-ac.lk';
-        }
-        echo json_encode([
-            'updatedAt'         => (int) ($store['updatedAt'] ?? 0),
-            'settings'          => $settings,
-            'programmes'        => $store['programmes'] ?? [],
-            'books'             => $store['books'] ?? [],
-            'masooraItems'      => $store['masooraItems'] ?? [],
-            'news'              => $store['news'] ?? [],
-            'applications'      => $store['applications'] ?? [],
-            'appNicMap'         => $store['appNicMap'] ?? new stdClass(),
-            'students'          => $store['students'] ?? [],
-            'transactions'      => $store['transactions'] ?? [],
-            'invoices'          => $store['invoices'] ?? [],
-            'financeEntries'    => $store['financeEntries'] ?? [],
-            'staffAccounts'     => $store['staffAccounts'] ?? [],
-            'auditLogs'         => $store['auditLogs'] ?? [],
-            'translationsState' => $store['translationsState'] ?? null,
-        ], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
-
-    if ($uri === '/api/admin/sync' && $method === 'POST') {
-        $store = $readStore();
-        $keys = [
-            'settings', 'programmes', 'books', 'masooraItems', 'news',
-            'applications', 'students', 'transactions', 'invoices',
-            'financeEntries', 'staffAccounts', 'auditLogs', 'translationsState'
-        ];
-        foreach ($keys as $k) {
-            if (array_key_exists($k, $body)) {
-                $store[$k] = $body[$k];
-            }
-        }
-        if (isset($body['appNicMap']) && is_array($body['appNicMap'])) {
-            $existingMap = isset($store['appNicMap']) && is_array($store['appNicMap']) ? $store['appNicMap'] : [];
-            $store['appNicMap'] = array_merge($existingMap, $body['appNicMap']);
-        }
-        $newUpdatedAt = isset($body['updatedAt']) && (int)$body['updatedAt'] > 0
-            ? (int)$body['updatedAt']
-            : (int) round(microtime(true) * 1000);
-        $store['updatedAt'] = $newUpdatedAt;
-        $writeStore($store);
-        echo json_encode(['ok' => true, 'updatedAt' => $newUpdatedAt, 'syncedAt' => gmdate('c')]);
-        exit;
-    }
-
-    if ($uri === '/api/public/admissions' && $method === 'POST') {
-        $store = $readStore();
-        $application = $body['application'] ?? null;
-        $nicNumber = $body['nicNumber'] ?? null;
-        if (!$application || empty($application['id'])) {
-            http_response_code(422);
-            echo json_encode(['ok' => false, 'error' => 'Invalid application payload.']);
-            exit;
-        }
-        $apps = isset($store['applications']) && is_array($store['applications']) ? $store['applications'] : [];
-        $apps = array_values(array_filter($apps, fn($a) => ($a['id'] ?? '') !== $application['id']));
-        array_unshift($apps, $application);
-        $store['applications'] = $apps;
-        if ($nicNumber) {
-            $nicMap = isset($store['appNicMap']) && is_array($store['appNicMap']) ? $store['appNicMap'] : [];
-            $nicMap[$application['id']] = (string) $nicNumber;
-            $store['appNicMap'] = $nicMap;
-        }
-        $store['updatedAt'] = (int) round(microtime(true) * 1000);
-        $writeStore($store);
-        echo json_encode(['ok' => true, 'referenceNumber' => $application['referenceNumber'] ?? '']);
-        exit;
-    }
-
-    if ($uri === '/api/public/admissions/lookup') {
-        $store = $readStore();
-        $ref = strtoupper(trim((string) ($_GET['ref'] ?? '')));
-        foreach (($store['applications'] ?? []) as $a) {
-            if (strtoupper($a['referenceNumber'] ?? '') === $ref) {
-                echo json_encode(['application' => $a]);
-                exit;
-            }
-        }
-        http_response_code(404);
-        echo json_encode(['application' => null]);
-        exit;
-    }
-
-    if ($uri === '/api/public/students/lookup') {
-        $store = $readStore();
-        $q = strtoupper(trim((string) ($_GET['q'] ?? '')));
-        foreach (($store['students'] ?? []) as $s) {
-            if (strtoupper($s['studentId'] ?? '') === $q || strtoupper($s['nicOrPostalId'] ?? '') === $q) {
-                echo json_encode(['student' => $s]);
-                exit;
-            }
-        }
-        http_response_code(404);
-        echo json_encode(['student' => null]);
-        exit;
-    }
-
-    if ($uri === '/api/public/fees/pay' && $method === 'POST') {
-        $store = $readStore();
-        $updatedStudent = $body['updatedStudent'] ?? null;
-        if ($updatedStudent && !empty($updatedStudent['studentId'])) {
-            $students = isset($store['students']) && is_array($store['students']) ? $store['students'] : [];
-            $found = false;
-            foreach ($students as $idx => $s) {
-                if (($s['studentId'] ?? '') === $updatedStudent['studentId']) {
-                    $students[$idx] = $updatedStudent;
-                    $found = true;
-                    break;
-                }
-            }
-            if (!$found) array_unshift($students, $updatedStudent);
-            $store['students'] = $students;
-        }
-        foreach (['transaction' => 'transactions', 'invoice' => 'invoices', 'financeEntry' => 'financeEntries'] as $inKey => $arrKey) {
-            if (!empty($body[$inKey])) {
-                $list = isset($store[$arrKey]) && is_array($store[$arrKey]) ? $store[$arrKey] : [];
-                array_unshift($list, $body[$inKey]);
-                $store[$arrKey] = $list;
-            }
-        }
-        $store['updatedAt'] = (int) round(microtime(true) * 1000);
-        $writeStore($store);
-        echo json_encode(['ok' => true]);
-        exit;
-    }
-
-    if (($uri === '/api/public/santha' || $uri === '/api/public/donations') && $method === 'POST') {
-        $store = $readStore();
-        foreach (['transaction' => 'transactions', 'invoice' => 'invoices', 'financeEntry' => 'financeEntries'] as $inKey => $arrKey) {
-            if (!empty($body[$inKey])) {
-                $list = isset($store[$arrKey]) && is_array($store[$arrKey]) ? $store[$arrKey] : [];
-                array_unshift($list, $body[$inKey]);
-                $store[$arrKey] = $list;
-            }
-        }
-        $store['updatedAt'] = (int) round(microtime(true) * 1000);
-        $writeStore($store);
-        echo json_encode(['ok' => true]);
-        exit;
-    }
-
-    if ($uri === '/api/public/masoora' && $method === 'POST') {
-        $store = $readStore();
-        if (!empty($body['id'])) {
-            $items = isset($store['masooraItems']) && is_array($store['masooraItems']) ? $store['masooraItems'] : [];
-            array_unshift($items, $body);
-            $store['masooraItems'] = $items;
-            $store['updatedAt'] = (int) round(microtime(true) * 1000);
-            $writeStore($store);
-        }
-        echo json_encode(['ok' => true]);
-        exit;
-    }
-
-    if ($uri === '/api/auth/login' && $method === 'POST') {
-        $store = $readStore();
-        $email = strtolower(trim((string) ($body['email'] ?? '')));
-        $password = (string) ($body['password'] ?? '');
-        $superEmails = ['muhammathu.russan@gmail.com', 'sirajiyya2002@gmail.com', 'info@sirajiyya-ac.lk'];
-        $matchedStaff = null;
-        foreach (($store['staffAccounts'] ?? []) as $s) {
-            if (strtolower($s['email'] ?? '') === $email) {
-                $matchedStaff = $s;
-                break;
-            }
-        }
-        if ($matchedStaff && empty($matchedStaff['active'])) {
-            http_response_code(403);
-            echo json_encode(['ok' => false, 'error' => 'Account is suspended.']);
-            exit;
-        }
-        if (
-            (in_array($email, $superEmails, true) && $password === 'Pointbreak@3845') ||
-            ($matchedStaff && !empty($matchedStaff['active']) && (($matchedStaff['password'] ?? '') === $password || (empty($matchedStaff['password']) && $password === 'Pointbreak@3845')))
-        ) {
-            $role = $matchedStaff['role'] ?? 'Super Admin';
-            echo json_encode(['ok' => true, 'token' => 'sac-token-' . base64_encode($email), 'role' => $role, 'email' => $email]);
-            exit;
-        }
-        http_response_code(401);
-        echo json_encode(['ok' => false, 'error' => 'Invalid staff email or password.']);
-        exit;
-    }
-
-    if ($uri === '/api/admin/staff' && $method === 'POST') {
-        $store = $readStore();
-        $action = $body['action'] ?? '';
-        $account = $body['account'] ?? null;
-        $email = strtolower(trim((string) ($body['email'] ?? '')));
-        $password = $body['password'] ?? null;
-        $staffAccounts = isset($store['staffAccounts']) && is_array($store['staffAccounts']) ? $store['staffAccounts'] : [];
-
-        if ($action === 'upsert' && is_array($account) && !empty($account['email'])) {
-            $targetEmail = strtolower(trim($account['email']));
-            $found = false;
-            foreach ($staffAccounts as $idx => $s) {
-                if (strtolower($s['email'] ?? '') === $targetEmail) {
-                    $account['email'] = $targetEmail;
-                    $account['password'] = $password ?: ($account['password'] ?? ($s['password'] ?? 'Pointbreak@3845'));
-                    $staffAccounts[$idx] = $account;
-                    $found = true;
-                    break;
-                }
-            }
-            if (!$found) {
-                $account['email'] = $targetEmail;
-                $account['password'] = $password ?: ($account['password'] ?? 'Pointbreak@3845');
-                $staffAccounts[] = $account;
-            }
-            $store['staffAccounts'] = array_values($staffAccounts);
-            $store['updatedAt'] = (int) round(microtime(true) * 1000);
-            $writeStore($store);
-            echo json_encode(['ok' => true, 'staffAccounts' => $store['staffAccounts']]);
-            exit;
-        }
-        if ($action === 'delete' && $email !== '') {
-            if ($email !== 'muhammathu.russan@gmail.com') {
-                $staffAccounts = array_values(array_filter($staffAccounts, fn($s) => strtolower($s['email'] ?? '') !== $email));
-                $store['staffAccounts'] = $staffAccounts;
-                $store['updatedAt'] = (int) round(microtime(true) * 1000);
-                $writeStore($store);
-            }
-            echo json_encode(['ok' => true, 'staffAccounts' => $staffAccounts]);
-            exit;
-        }
-        http_response_code(400);
-        echo json_encode(['ok' => false]);
-        exit;
-    }
-
-    echo json_encode(['ok' => true]);
-    exit;
-}
-
-$htmlFile = __DIR__ . '/index.html';
-if (file_exists($htmlFile)) {
-    header('Content-Type: text/html; charset=UTF-8');
-    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-    readfile($htmlFile);
-    exit;
-}
-echo 'Sirajiyya Arabic College Portal';
-ROUTERPHP
-chmod 644 /var/lib/sirajiyya/router.php
-
+# Keep Laravel routes/api.php updated if /home/ubuntu/college/routes exists
 if [ -d "/home/ubuntu/college/routes" ]; then
 cat << 'PHP' > /home/ubuntu/college/routes/api.php
 <?php
@@ -353,15 +73,11 @@ $ensureKvTable = function () {
 };
 
 $readFallbackJson = function (): array {
-    $sharedPath = '/var/lib/sirajiyya/portal_db.json';
-    if (file_exists($sharedPath)) {
-        $parsed = json_decode(@file_get_contents($sharedPath) ?: '{}', true);
-        if (is_array($parsed) && !empty($parsed)) return $parsed;
-    }
-    $path = storage_path('app/sirajiyya_kv_fallback.json');
-    if (file_exists($path)) {
-        $parsed = json_decode(@file_get_contents($path) ?: '{}', true);
-        if (is_array($parsed)) return $parsed;
+    foreach (['/var/lib/sirajiyya/sirajiyya-db.json', '/var/lib/sirajiyya/portal_db.json', storage_path('app/sirajiyya_kv_fallback.json')] as $sharedPath) {
+        if (file_exists($sharedPath)) {
+            $parsed = json_decode(@file_get_contents($sharedPath) ?: '{}', true);
+            if (is_array($parsed) && !empty($parsed)) return $parsed;
+        }
     }
     return [];
 };
@@ -370,7 +86,9 @@ $writeFallbackJson = function (array $store): void {
     try {
         $encoded = json_encode($store, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         @file_put_contents('/var/lib/sirajiyya/portal_db.json', $encoded, LOCK_EX);
+        @file_put_contents('/var/lib/sirajiyya/sirajiyya-db.json', $encoded, LOCK_EX);
         @chmod('/var/lib/sirajiyya/portal_db.json', 0666);
+        @chmod('/var/lib/sirajiyya/sirajiyya-db.json', 0666);
         $path = storage_path('app/sirajiyya_kv_fallback.json');
         @file_put_contents($path, $encoded);
     } catch (\Throwable $e) {
@@ -414,11 +132,19 @@ $setKv = function (string $key, $val) use ($ensureKvTable, $readFallbackJson, $w
 
 Route::get('/health', function () use ($getKv) {
     $settings = $getKv('settings', []);
+    $books = $getKv('books', []);
+    $apps = $getKv('applications', []);
+    $students = $getKv('students', []);
     return response()->json([
         'ok' => true,
         'institution' => 'Sirajiyya Arabic College (MRCA/13/1/AC/135)',
         'email' => $settings['email'] ?? 'info@sirajiyya-ac.lk',
         'updatedAt' => (int) $getKv('updatedAt', 0),
+        'counts' => [
+            'books' => is_array($books) ? count($books) : 0,
+            'applications' => is_array($apps) ? count($apps) : 0,
+            'students' => is_array($students) ? count($students) : 0,
+        ],
         'timestamp' => now()->toIso8601String(),
     ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 });
@@ -649,6 +375,31 @@ Route::post('/admin/sync', function (Request $request) use ($getKv, $setKv) {
     return response()->json(['ok' => true, 'updatedAt' => $newUpdatedAt, 'syncedAt' => now()->toIso8601String()]);
 });
 
+Route::post('/admin/books', function (Request $request) use ($getKv, $setKv) {
+    $action = $request->input('action');
+    $book   = $request->input('book');
+    $bookId = $request->input('bookId');
+    $books  = $getKv('books', []);
+    if (!is_array($books)) $books = [];
+
+    if ($action === 'add' && is_array($book) && !empty($book['id'])) {
+        $books = array_values(array_filter($books, fn($b) => ($b['id'] ?? '') !== $book['id']));
+        array_unshift($books, $book);
+        $setKv('books', $books);
+        $now = (int) round(microtime(true) * 1000);
+        $setKv('updatedAt', $now);
+        return response()->json(['ok' => true, 'updatedAt' => $now, 'booksCount' => count($books)]);
+    }
+    if ($action === 'delete' && !empty($bookId)) {
+        $books = array_values(array_filter($books, fn($b) => ($b['id'] ?? '') !== $bookId));
+        $setKv('books', $books);
+        $now = (int) round(microtime(true) * 1000);
+        $setKv('updatedAt', $now);
+        return response()->json(['ok' => true, 'updatedAt' => $now, 'booksCount' => count($books)]);
+    }
+    return response()->json(['ok' => false, 'error' => 'Invalid book action.'], 400);
+});
+
 Route::post('/admin/staff', function (Request $request) use ($getKv, $setKv) {
     $action   = $request->input('action');
     $account  = $request->input('account');
@@ -675,6 +426,7 @@ Route::post('/admin/staff', function (Request $request) use ($getKv, $setKv) {
             $staffAccounts[] = $account;
         }
         $setKv('staffAccounts', array_values($staffAccounts));
+        $setKv('updatedAt', (int) round(microtime(true) * 1000));
         return response()->json(['ok' => true, 'staffAccounts' => $staffAccounts]);
     }
 
@@ -685,6 +437,7 @@ Route::post('/admin/staff', function (Request $request) use ($getKv, $setKv) {
                 fn($s) => strtolower($s['email'] ?? '') !== $email
             ));
             $setKv('staffAccounts', $staffAccounts);
+            $setKv('updatedAt', (int) round(microtime(true) * 1000));
         }
         return response()->json(['ok' => true, 'staffAccounts' => $staffAccounts]);
     }
@@ -716,7 +469,6 @@ WEBPHP
 fi
 
 echo "=== [2/5] Cleaning Old Build & Building Frontend Production Assets ==="
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 rm -rf dist
 npm run build
@@ -738,7 +490,7 @@ fi
 
 chown -R "${SUDO_USER:-ubuntu}:${SUDO_USER:-ubuntu}" "$SCRIPT_DIR" 2>/dev/null || true
 
-echo "=== [3/5] Syncing Built Frontend & API Router to All Active Web Roots ==="
+echo "=== [3/5] Syncing Built Frontend to All Active Web Roots ==="
 NGINX_ROOTS=$(grep -RhE "^\s*root\s+" /etc/nginx/sites-enabled/ /etc/nginx/sites-available/ /etc/nginx/conf.d/ 2>/dev/null | awk '{print $2}' | tr -d ';' | sort -u || true)
 EXISTING_HTML_DIRS=$(find /var/www /home/ubuntu /usr/share/nginx /srv /opt -maxdepth 5 -name "index.html" \
   -not -path "*/node_modules/*" \
@@ -757,10 +509,9 @@ for TARGET_DIR in $ALL_TARGETS; do
     echo " -> Syncing fresh dist/* to $TARGET_DIR"
     mkdir -p "$TARGET_DIR/assets"
     cp -rf dist/* "$TARGET_DIR"/
-    # For non-Laravel directories, install standalone index.php router so /api/* works even if Nginx root is /var/www/sirajiyya-ac.lk
+    # Remove any static index.php from non-Laravel directories so Nginx never serves raw PHP as application/octet-stream
     if [ "$TARGET_DIR" != "/home/ubuntu/college/public" ] && [ ! -f "$TARGET_DIR/../artisan" ]; then
-      cp -f /var/lib/sirajiyya/router.php "$TARGET_DIR/index.php"
-      rm -f "$TARGET_DIR/index.nginx-debian.html" "$TARGET_DIR/index.htm" 2>/dev/null || true
+      rm -f "$TARGET_DIR/index.php" "$TARGET_DIR/index.nginx-debian.html" "$TARGET_DIR/index.htm" 2>/dev/null || true
     fi
   fi
 done
@@ -771,11 +522,47 @@ if [ -d "/home/ubuntu/college/resources/views" ]; then
   done < <(find /home/ubuntu/college/resources/views -maxdepth 4 -name "*.blade.php" -print0 2>/dev/null)
 fi
 
-echo "=== [4/5] Configuring Nginx & PHP 100MB Upload Limits + Routing /api/* to PHP ==="
-# Increase Nginx max body size to 100MB so PDF books and student documents never fail with 413
+echo "=== [4/5] Starting Persistent Express API Server (Port 3000) & Fixing Nginx /api Proxy ==="
+# 4a. Start and enable persistent Node/TSX backend on port 3000 so /api/* never returns 502 Bad Gateway
+NODE_BIN_DIR="$(dirname "$(command -v node || echo /usr/bin/node)")"
+cat << EOF > /etc/systemd/system/sirajiyya-backend.service
+[Unit]
+Description=Sirajiyya Arabic College Backend API & Portal Server (Port 3000)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=$SCRIPT_DIR
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=PATH=$SCRIPT_DIR/node_modules/.bin:$NODE_BIN_DIR:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=$SCRIPT_DIR/node_modules/.bin/tsx $SCRIPT_DIR/server.ts
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# Stop any stray process occupying port 3000 before starting systemd service
+fuser -k 3000/tcp 2>/dev/null || true
+systemctl daemon-reload
+systemctl enable sirajiyya-backend.service
+systemctl restart sirajiyya-backend.service
+
+# Wait up to 8 seconds for http://127.0.0.1:3000/api/health to respond
+for _i in 1 2 3 4 5 6 7 8; do
+  if curl -s http://127.0.0.1:3000/api/health | grep -q '"ok":true'; then
+    break
+  fi
+  sleep 1
+done
+
+# 4b. Increase Nginx max body size to 100MB so PDF books and student documents never fail with 413
 echo "client_max_body_size 100M;" > /etc/nginx/conf.d/sirajiyya-uploads.conf
 
-# Increase PHP upload and POST limits to 100MB across all installed PHP versions
+# 4c. Increase PHP upload and POST limits to 100MB and ensure PHP-FPM sockets are linked
 for PHP_INI_DIR in /etc/php/*/fpm/conf.d /etc/php/*/cli/conf.d; do
   if [ -d "$PHP_INI_DIR" ]; then
     cat << 'PHPINI' > "$PHP_INI_DIR/99-sirajiyya.ini"
@@ -787,17 +574,68 @@ PHPINI
   fi
 done
 
-# Ensure Nginx routes /index.php so /api/* requests execute PHP instead of returning static 405 on index.html
-for NGINX_CONF in $(grep -RIl "sirajiyya" /etc/nginx/sites-available/ /etc/nginx/sites-enabled/ /etc/nginx/conf.d/ 2>/dev/null || true); do
-  if [ -f "$NGINX_CONF" ]; then
-    sed -i 's|try_files \$uri \$uri/ /index.html;|try_files $uri $uri/ /index.php?$query_string;|g' "$NGINX_CONF" || true
-    sed -i 's|index index.html index.htm;|index index.php index.html index.htm;|g' "$NGINX_CONF" || true
+systemctl restart php8.3-fpm 2>/dev/null || systemctl restart php8.2-fpm 2>/dev/null || systemctl restart php8.1-fpm 2>/dev/null || true
+
+# Link any active PHP-FPM socket to custom socket names in case an Nginx block references them
+ACTIVE_PHP_SOCK=$(find /run/php -maxdepth 1 -name "php*-fpm.sock" 2>/dev/null | head -n 1 || true)
+if [ -n "$ACTIVE_PHP_SOCK" ] && [ -S "$ACTIVE_PHP_SOCK" ]; then
+  for SOCK_ALIAS in /run/php/php8.3-fpm-sirajiyya.sock /run/php/php-fpm.sock /run/php/php8.2-fpm-sirajiyya.sock; do
+    if [ ! -S "$SOCK_ALIAS" ]; then
+      ln -sf "$ACTIVE_PHP_SOCK" "$SOCK_ALIAS" 2>/dev/null || true
+    fi
+  done
+fi
+
+# 4d. Repair Nginx config for sirajiyya-ac.lk so:
+#     1) Static SPA routes use /index.html (never downloading raw PHP as application/octet-stream)
+#     2) /api/* requests proxy cleanly to http://127.0.0.1:3000 (our running Express server)
+for NGINX_CONF in $(grep -RIl "sirajiyya" /etc/nginx/sites-available/ /etc/nginx/sites-enabled/ /etc/nginx/conf.d/ 2>/dev/null | sort -u || true); do
+  if [ -f "$NGINX_CONF" ] && [ "$NGINX_CONF" != "/etc/nginx/conf.d/sirajiyya-uploads.conf" ]; then
+    cp -f "$NGINX_CONF" "/tmp/$(basename "$NGINX_CONF").bak"
+    # If this Nginx config does not point to Laravel's /home/ubuntu/college/public, restore /index.html fallback
+    if ! grep -q "/home/ubuntu/college/public" "$NGINX_CONF"; then
+      sed -i 's|try_files \$uri \$uri/ /index\.php?\$query_string;|try_files $uri $uri/ /index.html;|g' "$NGINX_CONF" || true
+      sed -i 's|index index\.php index\.html index\.htm;|index index.html index.htm;|g' "$NGINX_CONF" || true
+    fi
+
+    # Replace any broken proxy_pass port on localhost/127.0.0.1 with port 3000, or inject location ^~ /api/ proxy block
+    sed -i -E 's|proxy_pass http://(127\.0\.0\.1|localhost):[0-9]+|proxy_pass http://127.0.0.1:3000|g' "$NGINX_CONF" || true
+
+    if ! grep -q "proxy_pass http://127.0.0.1:3000" "$NGINX_CONF"; then
+      python3 - "$NGINX_CONF" << 'PYEOF' || true
+import sys, re
+
+conf_path = sys.argv[1]
+with open(conf_path, 'r', encoding='utf-8') as f:
+    content = f.read()
+
+api_block = """
+    location ^~ /api/ {
+        client_max_body_size 100M;
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+"""
+
+# Remove existing broken location /api blocks if any before inserting clean proxy block
+content_cleaned = re.sub(r'\n\s*location\s+[\^~]*\s*/api/?\s*\{[^}]*\}', '', content, flags=re.DOTALL)
+
+if 'location / {' in content_cleaned:
+    updated = content_cleaned.replace('location / {', api_block.lstrip('\n') + '\n    location / {')
+    with open(conf_path, 'w', encoding='utf-8') as f:
+        f.write(updated)
+PYEOF
+    fi
+
+    if ! nginx -t >/dev/null 2>&1; then
+      cp -f "/tmp/$(basename "$NGINX_CONF").bak" "$NGINX_CONF"
+    fi
   fi
 done
-
-chown -R ubuntu:ubuntu /home/ubuntu/.ssh 2>/dev/null || true
-chmod 700 /home/ubuntu/.ssh 2>/dev/null || true
-chmod 600 /home/ubuntu/.ssh/id_* 2>/dev/null || true
 
 if [ -f "/home/ubuntu/college/artisan" ]; then
   chown -R www-data:www-data /home/ubuntu/college/storage /home/ubuntu/college/bootstrap/cache 2>/dev/null || true
@@ -812,13 +650,7 @@ fi
 
 rm -rf /var/cache/nginx/* 2>/dev/null || true
 
-if command -v pm2 >/dev/null 2>&1; then
-  pm2 restart all 2>/dev/null || true
-  sudo -u ubuntu pm2 restart all 2>/dev/null || true
-fi
-
 nginx -t && (systemctl reload nginx || systemctl restart nginx || true)
-systemctl restart php8.3-fpm || systemctl restart php8.2-fpm || systemctl restart php8.1-fpm || true
 
 echo "=== [5/5] Verifying Live Deployment & Testing Server Database Persistence ==="
 EXPECTED_JS=$(grep -oE 'index-[A-Za-z0-9_-]+\.js' dist/index.html | head -n 1 || true)
@@ -828,7 +660,10 @@ echo " -> Built JS Asset in dist/index.html : ${EXPECTED_JS:-unknown}"
 echo " -> Local Nginx Served JS Asset       : ${LOCAL_SERVED_JS:-unknown}"
 echo " -> HTTP Status of Served JS Asset    : ${ASSET_HTTP_CODE}"
 
+EXPRESS_HEALTH=$(curl -skL http://127.0.0.1:3000/api/health -H "Accept: application/json" || true)
+echo " -> Direct Backend (Port 3000) Health : ${EXPRESS_HEALTH}"
+
 API_HEALTH=$(curl -skL http://127.0.0.1/api/health -H "Host: sirajiyya-ac.lk" -H "Accept: application/json" || true)
-echo " -> Live /api/health Response         : ${API_HEALTH}"
+echo " -> Nginx /api/health Response        : ${API_HEALTH}"
 
 echo "=== SIRAJIYYA ARABIC COLLEGE SERVER UPDATED SUCCESSFULLY! ==="

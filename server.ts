@@ -11,8 +11,17 @@ import {
   type StaffAccount
 } from './src/data/initialTranslationsAndData';
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const SHARED_SERVER_DIR = '/var/lib/sirajiyya';
+const DATA_DIR = fs.existsSync(SHARED_SERVER_DIR)
+  ? SHARED_SERVER_DIR
+  : path.resolve(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'sirajiyya-db.json');
+const FALLBACK_CANDIDATES = [
+  DB_FILE,
+  '/var/lib/sirajiyya/portal_db.json',
+  '/home/ubuntu/college/storage/app/sirajiyya_kv_fallback.json',
+  path.resolve(process.cwd(), '.data/sirajiyya-db.json')
+];
 
 interface DatabaseStore {
   updatedAt?: number;
@@ -67,9 +76,34 @@ const DEFAULT_STAFF: StaffAccount[] = [
 
 function readDb(): DatabaseStore {
   try {
-    if (fs.existsSync(DB_FILE)) {
-      const raw = fs.readFileSync(DB_FILE, 'utf-8');
-      const parsed = JSON.parse(raw);
+    let bestParsed: any = null;
+    let bestUpdatedAt = -1;
+    let bestSize = -1;
+
+    for (const candidate of FALLBACK_CANDIDATES) {
+      try {
+        if (!fs.existsSync(candidate)) continue;
+        const stat = fs.statSync(candidate);
+        if (stat.size <= 25) continue;
+        const raw = fs.readFileSync(candidate, 'utf-8');
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') continue;
+        const candidateUpdatedAt = Number(parsed.updatedAt) || 0;
+        if (
+          candidateUpdatedAt > bestUpdatedAt ||
+          (candidateUpdatedAt === bestUpdatedAt && stat.size > bestSize)
+        ) {
+          bestParsed = parsed;
+          bestUpdatedAt = candidateUpdatedAt;
+          bestSize = stat.size;
+        }
+      } catch {
+        // Ignore unreadable candidate
+      }
+    }
+
+    if (bestParsed) {
+      const parsed = bestParsed;
 
       const mergedSettings = {
         ...INITIAL_SETTINGS,
@@ -148,13 +182,29 @@ function readDb(): DatabaseStore {
 }
 
 function writeDb(db: DatabaseStore) {
+  const payload = JSON.stringify(db, null, 2);
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
+    fs.writeFileSync(DB_FILE, payload, 'utf-8');
   } catch {
-    // Ignore write error
+    // Ignore primary write error
+  }
+  try {
+    if (fs.existsSync(SHARED_SERVER_DIR)) {
+      fs.writeFileSync(path.join(SHARED_SERVER_DIR, 'portal_db.json'), payload, 'utf-8');
+    }
+  } catch {
+    // Ignore secondary sync error
+  }
+  try {
+    const laravelDir = '/home/ubuntu/college/storage/app';
+    if (fs.existsSync(laravelDir)) {
+      fs.writeFileSync(path.join(laravelDir, 'sirajiyya_kv_fallback.json'), payload, 'utf-8');
+    }
+  } catch {
+    // Ignore Laravel sync error
   }
 }
 
@@ -377,7 +427,37 @@ async function startServer() {
     }
 
     writeDb(db);
-    res.json({ ok: true, updatedAt: db.updatedAt, syncedAt: new Date().toISOString() });
+    res.json({
+      ok: true,
+      updatedAt: db.updatedAt,
+      counts: {
+        books: db.books.length,
+        students: db.students.length,
+        applications: db.applications.length
+      },
+      syncedAt: new Date().toISOString()
+    });
+  });
+
+  // 10b. Direct Book Add / Delete Persistence Endpoint
+  app.post('/api/admin/books', (req, res) => {
+    const db = readDb();
+    const { action, book, bookId } = req.body || {};
+    if (action === 'add' && book && book.id) {
+      db.books = [book, ...db.books.filter((b) => b.id !== book.id)];
+      db.updatedAt = Date.now();
+      writeDb(db);
+      res.json({ ok: true, updatedAt: db.updatedAt, booksCount: db.books.length });
+      return;
+    }
+    if (action === 'delete' && bookId) {
+      db.books = db.books.filter((b) => b.id !== bookId);
+      db.updatedAt = Date.now();
+      writeDb(db);
+      res.json({ ok: true, updatedAt: db.updatedAt, booksCount: db.books.length });
+      return;
+    }
+    res.status(400).json({ ok: false, error: 'Invalid book action.' });
   });
 
   // 11. Super Admin Staff Account Provisioning / Password Reset / Deletion
