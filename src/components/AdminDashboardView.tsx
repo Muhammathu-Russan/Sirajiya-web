@@ -99,6 +99,9 @@ interface AdminDashboardViewProps {
   logAdminAction: (action: string, target: string) => void;
   dispatchNotification: (recipient: string, subject: string) => void;
   triggerToast: (msg: string) => void;
+  onForceSyncDatabase?: () => void;
+  initialModule?: AdminModuleId;
+  initialSyllabusGrade?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
 }
 
 type AdminModuleId =
@@ -180,10 +183,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
     notificationLogs,
     logAdminAction,
     dispatchNotification,
-    triggerToast
+    triggerToast,
+    onForceSyncDatabase,
+    initialModule,
+    initialSyllabusGrade
   } = props;
 
-  const [activeModule, setActiveModule] = useState<AdminModuleId>('overview');
+  const [activeModule, setActiveModule] = useState<AdminModuleId>(initialModule || 'overview');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -239,13 +245,35 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
   const [finMethod, setFinMethod] = useState('Cash Voucher');
   const [finAmount, setFinAmount] = useState('');
 
-  // Library Add Book State
+  // Library Add Book State (Includes Syllabus Books Grade 1-7, Details, Online Content & PDF Upload)
   const [bookTitleEn, setBookTitleEn] = useState('');
   const [bookTitleTa, setBookTitleTa] = useState('');
   const [bookTitleAr, setBookTitleAr] = useState('');
   const [bookAuthorEn, setBookAuthorEn] = useState('');
-  const [bookCat, setBookCat] = useState<LibraryBook['category']>('Quranic Sciences');
+  const [bookCat, setBookCat] = useState<LibraryBook['category']>(
+    initialSyllabusGrade ? 'Syllabus Books' : 'Syllabus Books'
+  );
+  const [bookSyllabusGrade, setBookSyllabusGrade] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(
+    initialSyllabusGrade || 1
+  );
+  const [bookDescriptionEn, setBookDescriptionEn] = useState('');
+  const [bookOnlineContent, setBookOnlineContent] = useState('');
+  const [bookPages, setBookPages] = useState('120');
   const [bookCoverUrl, setBookCoverUrl] = useState<string>('');
+  const [bookPdfDataUrl, setBookPdfDataUrl] = useState<string>('');
+  const [bookPdfFileName, setBookPdfFileName] = useState<string>('');
+  const [adminBookFilterGrade, setAdminBookFilterGrade] = useState<number | 'ALL'>('ALL');
+
+  React.useEffect(() => {
+    if (initialModule) {
+      setActiveModule(initialModule);
+    }
+    if (initialSyllabusGrade) {
+      setBookCat('Syllabus Books');
+      setBookSyllabusGrade(initialSyllabusGrade);
+      setAdminBookFilterGrade(initialSyllabusGrade);
+    }
+  }, [initialModule, initialSyllabusGrade]);
 
   const handleBookCoverFileChange = (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -253,8 +281,8 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      triggerToast('Cover image must be under 4 MB.');
+    if (file.size > 5 * 1024 * 1024) {
+      triggerToast('Cover image must be under 5 MB.');
       return;
     }
     const reader = new FileReader();
@@ -262,6 +290,26 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
       if (typeof reader.result === 'string') {
         onLoaded(reader.result);
         triggerToast(`Cover photo "${file.name}" attached ✓`);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleBookPdfFileChange = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    onLoaded: (dataUrl: string, fileName: string) => void
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) {
+      triggerToast('Book PDF/Document must be under 15 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onLoaded(reader.result, file.name);
+        triggerToast(`Book file "${file.name}" attached for online reading & download ✓`);
       }
     };
     reader.readAsDataURL(file);
@@ -475,6 +523,17 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
           <button
             type="button"
+            onClick={() => {
+              onForceSyncDatabase?.();
+              triggerToast('All website changes saved & synced to database ✓');
+            }}
+            className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold flex items-center gap-1.5 shadow-xs cursor-pointer"
+          >
+            <span>Save & Sync Database</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onLogout}
             className="px-3.5 py-1.5 rounded-xl bg-red-50 text-red-800 border border-red-200 font-extrabold flex items-center gap-1.5 hover:bg-red-100"
           >
@@ -602,27 +661,160 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
               <div className="flex flex-wrap justify-between items-center gap-3">
                 <div>
                   <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                    2. Admissions Workflow & Auto-Student Creation
+                    2. Admissions Workflow & Intake Configuration
                   </h2>
                   <p className="text-xs font-bold text-[#171917]/75 dark:text-white/75">
-                    New application → Under review → Interview scheduled → Interviewed → Selected / Not selected / Waitlisted.
+                    Open or close admissions intake, configure the Intake Year & Programme target, and manage student applications.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    setSettings((s) => ({ ...s, intakeOpen: !s.intakeOpen }));
-                    logAdminAction('Toggled Admissions Intake', !settings.intakeOpen ? 'OPEN' : 'CLOSED');
-                    triggerToast(`Admissions Intake is now ${!settings.intakeOpen ? 'OPEN' : 'CLOSED'}`);
+                    const nextOpen = !settings.intakeOpen;
+                    setSettings((s) => ({ ...s, intakeOpen: nextOpen }));
+                    logAdminAction('Toggled Admissions Intake', nextOpen ? 'OPEN' : 'CLOSED');
+                    triggerToast(
+                      nextOpen
+                        ? `Admissions Intake OPENED for ${settings.intakeYear || '2026 / 2027'} (${settings.intakeTargetNote?.en || 'Hifl & Kitab'})`
+                        : 'Admissions Intake CLOSED — Home page intake banner & badge are now hidden.'
+                    );
                   }}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-extrabold ${
+                  className={`px-5 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer shadow-sm transition-colors ${
                     settings.intakeOpen
-                      ? 'bg-emerald-800 text-white'
-                      : 'bg-amber-800 text-white'
+                      ? 'bg-emerald-800 hover:bg-emerald-900 text-white'
+                      : 'bg-amber-800 hover:bg-amber-900 text-white'
                   }`}
                 >
-                  Intake: {settings.intakeOpen ? 'OPEN (Click to Close)' : 'CLOSED (Click to Open)'}
+                  Intake Status: {settings.intakeOpen ? 'OPEN (Click to Close Intake)' : 'CLOSED (Click to Open Intake)'}
                 </button>
+              </div>
+
+              {/* Intake Year & "What the Intake Is For" Configuration Box */}
+              <div className="p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border-2 border-[#B8A16A]/50 space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-extrabold text-sm text-[#123C32] dark:text-[#B8A16A]">
+                    Configure Intake Year & Programme Details (Shown on Home Page when Intake is Open; Hidden when Closed)
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full font-extrabold text-[11px] ${
+                      settings.intakeOpen
+                        ? 'bg-emerald-100 text-emerald-900'
+                        : 'bg-red-100 text-red-900'
+                    }`}
+                  >
+                    {settings.intakeOpen
+                      ? 'Visible on Home Page'
+                      : 'Hidden on Home Page (Intake Closed)'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-[11px] font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                      Intake Academic Year *
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.intakeYear || ''}
+                      onChange={(e) =>
+                        setSettings((s) => ({ ...s, intakeYear: e.target.value }))
+                      }
+                      placeholder="e.g. 2026 / 2027"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-extrabold text-[#123C32]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                      Intake Open Date
+                    </label>
+                    <input
+                      type="date"
+                      value={settings.intakeOpenDate}
+                      onChange={(e) =>
+                        setSettings((s) => ({ ...s, intakeOpenDate: e.target.value }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                      Intake Close Date
+                    </label>
+                    <input
+                      type="date"
+                      value={settings.intakeCloseDate}
+                      onChange={(e) =>
+                        setSettings((s) => ({ ...s, intakeCloseDate: e.target.value }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                      Intake For / Programme Details (English) *
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.intakeTargetNote?.en || ''}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          intakeTargetNote: {
+                            ...(s.intakeTargetNote || { en: '', ta: '', ar: '' }),
+                            en: e.target.value
+                          }
+                        }))
+                      }
+                      placeholder="e.g. Hifl (Hifz) & Kitab (Shareeah)"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                      Intake For / Programme Details (Tamil / தமிழ்)
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.intakeTargetNote?.ta || ''}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          intakeTargetNote: {
+                            ...(s.intakeTargetNote || { en: '', ta: '', ar: '' }),
+                            ta: e.target.value
+                          }
+                        }))
+                      }
+                      placeholder="எ.கா: ஹிப்ழ் (Hifl) & கிதாப் (Shareeah)"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
+                      Intake For / Programme Details (Arabic)
+                    </label>
+                    <input
+                      type="text"
+                      value={settings.intakeTargetNote?.ar || ''}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          intakeTargetNote: {
+                            ...(s.intakeTargetNote || { en: '', ta: '', ar: '' }),
+                            ar: e.target.value
+                          }
+                        }))
+                      }
+                      placeholder="قسم الحفظ وقسم الشريعة (الكتاب)"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                    />
+                  </div>
+                </div>
               </div>
 
               {applications.length === 0 ? (
@@ -1977,20 +2169,33 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
             </div>
           )}
 
-          {/* MODULE 8: DIGITAL LIBRARY MANAGEMENT */}
+          {/* MODULE 8: DIGITAL LIBRARY MANAGEMENT (INCLUDING SYLLABUS BOOKS GRADE 1–7) */}
           {activeModule === 'library' && (
             <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-6 text-xs">
-              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                8. Digital Library Management ({books.length} Books)
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                    8. Digital Library & Syllabus Books (Grade 1–7) Management ({books.length} Books)
+                  </h2>
+                  <p className="text-xs font-bold text-[#171917]/75 dark:text-white/75 mt-0.5">
+                    Staff-only upload portal: Add unlimited Syllabus Books for Grade 1 to Grade 7 or general library books with cover page, details, online reading content, and downloadable PDF/file.
+                  </p>
+                </div>
+              </div>
 
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!bookTitleEn.trim() || !bookAuthorEn.trim()) {
-                    triggerToast('Book Title and Author are required.');
+                    triggerToast('Book Title (English) and Author Name are required.');
                     return;
                   }
+                  const summaryText =
+                    bookDescriptionEn.trim() ||
+                    (bookCat === 'Syllabus Books'
+                      ? `Official Grade ${bookSyllabusGrade} syllabus textbook for Sirajiyya Arabic College students.`
+                      : 'Added via Digital Library Administration.');
+
                   const newBook: LibraryBook = {
                     id: `book-${Date.now()}`,
                     title: {
@@ -2004,77 +2209,180 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       ar: bookAuthorEn.trim()
                     },
                     category: bookCat,
+                    syllabusGrade: bookCat === 'Syllabus Books' ? bookSyllabusGrade : undefined,
                     description: {
-                      en: 'Added via Digital Library Administration.',
-                      ta: 'டிஜிட்டல் நூலக நிர்வாகத்தினால் சேர்க்கப்பட்டது.',
-                      ar: 'تمت إضافته عبر إدارة المكتبة الرقمية.'
+                      en: summaryText,
+                      ta: summaryText,
+                      ar: summaryText
                     },
+                    onlineContent:
+                      bookOnlineContent.trim() ||
+                      summaryText,
+                    pdfDataUrl: bookPdfDataUrl || undefined,
                     languageLabel: 'அரபு / தமிழ் / ஆங்கிலம்',
-                    pages: 120,
+                    pages: Number(bookPages) || 120,
                     downloadAllowed: true,
                     fileUrl: '/api/library/download/custom',
                     coverImageUrl: bookCoverUrl || undefined,
                     addedAt: new Date().toISOString().slice(0, 10)
                   };
                   setBooks((prev) => [newBook, ...prev]);
-                  logAdminAction('Added Library Book', newBook.title.en);
+                  logAdminAction(
+                    'Added Library Book',
+                    `${newBook.title.en} (${newBook.category}${newBook.syllabusGrade ? ` - Grade ${newBook.syllabusGrade}` : ''})`
+                  );
                   setBookTitleEn('');
                   setBookTitleTa('');
                   setBookTitleAr('');
                   setBookAuthorEn('');
+                  setBookDescriptionEn('');
+                  setBookOnlineContent('');
                   setBookCoverUrl('');
-                  triggerToast('Book added to Digital Library with cover photo.');
+                  setBookPdfDataUrl('');
+                  setBookPdfFileName('');
+                  triggerToast(
+                    newBook.category === 'Syllabus Books'
+                      ? `Added "${newBook.title.en}" to Syllabus Books — Grade ${newBook.syllabusGrade} ✓`
+                      : `Added "${newBook.title.en}" to Digital Library ✓`
+                  );
                 }}
-                className="p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 grid grid-cols-1 sm:grid-cols-2 gap-3.5 border border-black/10"
+                className="p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 grid grid-cols-1 sm:grid-cols-2 gap-3.5 border-2 border-[#B8A16A]/45"
               >
-                <input
-                  type="text"
-                  value={bookTitleEn}
-                  onChange={(e) => setBookTitleEn(e.target.value)}
-                  placeholder="Book Title (English) *"
-                  className="px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
-                />
-                <input
-                  type="text"
-                  value={bookTitleTa}
-                  onChange={(e) => setBookTitleTa(e.target.value)}
-                  placeholder="Book Title (Tamil)"
-                  className="px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
-                />
-                <input
-                  type="text"
-                  value={bookTitleAr}
-                  onChange={(e) => setBookTitleAr(e.target.value)}
-                  placeholder="Book Title (Arabic)"
-                  className="px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
-                />
-                <input
-                  type="text"
-                  value={bookAuthorEn}
-                  onChange={(e) => setBookAuthorEn(e.target.value)}
-                  placeholder="Author Name *"
-                  className="px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
-                />
-                <select
-                  value={bookCat}
-                  onChange={(e) => setBookCat(e.target.value as any)}
-                  className="px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-extrabold"
-                >
-                  <option value="Quranic Sciences">Quranic Sciences</option>
-                  <option value="Hadith & Sunnah">Hadith & Sunnah</option>
-                  <option value="Fiqh & Usul">Fiqh & Usul</option>
-                  <option value="Arabic Language">Arabic Language</option>
-                  <option value="Islamic Heritage">Islamic Heritage</option>
-                </select>
+                <div className="sm:col-span-2 font-extrabold text-sm text-[#123C32] dark:text-[#B8A16A] flex items-center justify-between">
+                  <span>+ Upload New Syllabus Book (Grade 1–7) or Library Kitab (Staff Only)</span>
+                </div>
 
-                {/* Book Cover Photo Upload Option (ITEM 5) */}
+                <div>
+                  <label className="block text-[11px] font-extrabold mb-1">Book Category *</label>
+                  <select
+                    value={bookCat}
+                    onChange={(e) => setBookCat(e.target.value as LibraryBook['category'])}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-extrabold text-[#123C32]"
+                  >
+                    <option value="Syllabus Books">Syllabus Books (Grade 1 – Grade 7)</option>
+                    <option value="Quranic Sciences">Quranic Sciences</option>
+                    <option value="Hadith & Sunnah">Hadith & Sunnah</option>
+                    <option value="Fiqh & Usul">Fiqh & Usul</option>
+                    <option value="Arabic Language">Arabic Language</option>
+                    <option value="Islamic Heritage">Islamic Heritage</option>
+                  </select>
+                </div>
+
+                {bookCat === 'Syllabus Books' ? (
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">
+                      Select Syllabus Grade (Grade 1 – Grade 7) *
+                    </label>
+                    <select
+                      value={bookSyllabusGrade}
+                      onChange={(e) =>
+                        setBookSyllabusGrade(Number(e.target.value) as 1 | 2 | 3 | 4 | 5 | 6 | 7)
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#B8A16A] bg-white font-extrabold text-[#123C32]"
+                    >
+                      <option value={1}>Grade 1 (தரம் 1 — Foundation & Tajweed)</option>
+                      <option value={2}>Grade 2 (தரம் 2 — Elementary Nahw, Sarf & Fiqh)</option>
+                      <option value={3}>Grade 3 (தரம் 3 — Intermediate Grammar & Hadith)</option>
+                      <option value={4}>Grade 4 (தரம் 4 — Balaghah & Usul al-Fiqh)</option>
+                      <option value={5}>Grade 5 (தரம் 5 — Tafsir & Mustalah al-Hadith)</option>
+                      <option value={6}>Grade 6 (தரம் 6 — Advanced Fiqh & Sunan)</option>
+                      <option value={7}>Grade 7 (தரம் 7 — Dawrah al-Hadith Final Year)</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-extrabold mb-1">Total Pages</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={bookPages}
+                      onChange={(e) => setBookPages(e.target.value)}
+                      placeholder="120"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-extrabold mb-1">Book Title (English) *</label>
+                  <input
+                    type="text"
+                    required
+                    value={bookTitleEn}
+                    onChange={(e) => setBookTitleEn(e.target.value)}
+                    placeholder="e.g. Matn al-Ajurrumiyyah / Tajweed Primer"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-extrabold mb-1">Book Title (Tamil / தமிழ்)</label>
+                  <input
+                    type="text"
+                    value={bookTitleTa}
+                    onChange={(e) => setBookTitleTa(e.target.value)}
+                    placeholder="நூலின் பெயர் (தமிழ்)"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-extrabold mb-1">Book Title (Arabic / العربية)</label>
+                  <input
+                    type="text"
+                    value={bookTitleAr}
+                    onChange={(e) => setBookTitleAr(e.target.value)}
+                    placeholder="اسم الكتاب بالعربية"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-extrabold mb-1">Author / Scholar Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={bookAuthorEn}
+                    onChange={(e) => setBookAuthorEn(e.target.value)}
+                    placeholder="Author Name *"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-extrabold mb-1">
+                    Book Details & Curriculum Description *
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={bookDescriptionEn}
+                    onChange={(e) => setBookDescriptionEn(e.target.value)}
+                    placeholder="Enter book overview, syllabus topics covered, and learning outcomes..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-extrabold mb-1">
+                    Online Readable Text / Chapters / Study Notes (Displayed in Online Reader)
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={bookOnlineContent}
+                    onChange={(e) => setBookOnlineContent(e.target.value)}
+                    placeholder="Paste or type the book chapters, Arabic matn, Tamil/English explanation, or study notes here so students can read it directly online..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                  />
+                </div>
+
+                {/* Book Cover Photo Upload */}
                 <div className="p-3 rounded-xl bg-white border border-black/25 flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <label
                       htmlFor="book-cover-upload"
                       className="block text-[11px] font-extrabold text-[#123C32] mb-1"
                     >
-                      Upload Book Cover Photo (JPG/PNG/WebP)
+                      1. Upload Book Cover Page (JPG/PNG/WebP)
                     </label>
                     <input
                       id="book-cover-upload"
@@ -2104,85 +2412,199 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   )}
                 </div>
 
+                {/* Book PDF / Document File Upload for Online Reading & Download */}
+                <div className="p-3 rounded-xl bg-white border border-black/25 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <label
+                      htmlFor="book-pdf-upload"
+                      className="block text-[11px] font-extrabold text-[#123C32] mb-1"
+                    >
+                      2. Upload Book File (PDF / TXT for Online Read & Download)
+                    </label>
+                    <input
+                      id="book-pdf-upload"
+                      type="file"
+                      accept=".pdf,.txt,application/pdf,text/plain"
+                      onChange={(e) =>
+                        handleBookPdfFileChange(e, (dataUrl, name) => {
+                          setBookPdfDataUrl(dataUrl);
+                          setBookPdfFileName(name);
+                        })
+                      }
+                      className="text-[11px] font-bold w-full"
+                    />
+                  </div>
+                  {bookPdfDataUrl && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="px-2 py-1 rounded bg-emerald-100 text-emerald-900 text-[10px] font-mono font-extrabold truncate max-w-[110px]">
+                        {bookPdfFileName || 'PDF Attached'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBookPdfDataUrl('');
+                          setBookPdfFileName('');
+                        }}
+                        className="px-2 py-1 rounded bg-red-100 text-red-800 text-[10px] font-extrabold"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="submit"
                   className="sm:col-span-2 py-3 px-4 rounded-xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold shadow-sm cursor-pointer"
                 >
-                  + Add Book to Library
+                  {bookCat === 'Syllabus Books'
+                    ? `+ Upload Book to Syllabus Grade ${bookSyllabusGrade}`
+                    : '+ Add Book to Digital Library'}
                 </button>
               </form>
 
+              {/* Quick Filter by Syllabus Grade 1–7 in Admin List */}
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <span className="font-extrabold text-[#123C32] dark:text-[#B8A16A]">
+                  Filter Library List:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAdminBookFilterGrade('ALL')}
+                  className={`px-3 py-1.5 rounded-xl font-extrabold cursor-pointer ${
+                    adminBookFilterGrade === 'ALL'
+                      ? 'bg-[#123C32] text-[#F7F5EF]'
+                      : 'bg-[#F7F5EF] text-[#123C32]'
+                  }`}
+                >
+                  All Books ({books.length})
+                </button>
+                {([1, 2, 3, 4, 5, 6, 7] as const).map((g) => {
+                  const count = books.filter(
+                    (b) => b.category === 'Syllabus Books' && b.syllabusGrade === g
+                  ).length;
+                  return (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => {
+                        setAdminBookFilterGrade(g);
+                        setBookCat('Syllabus Books');
+                        setBookSyllabusGrade(g);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl font-mono font-extrabold cursor-pointer ${
+                        adminBookFilterGrade === g
+                          ? 'bg-[#B8A16A] text-[#123C32]'
+                          : 'bg-[#F7F5EF] text-[#123C32]'
+                      }`}
+                    >
+                      Grade {g} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="space-y-2.5">
-                {books.map((b) => (
-                  <div
-                    key={b.id}
-                    className="p-3.5 rounded-2xl border border-black/15 flex flex-wrap justify-between items-center gap-3 font-bold"
-                  >
-                    <div className="flex items-center gap-3">
-                      {b.coverImageUrl ? (
-                        <img
-                          src={b.coverImageUrl}
-                          alt={b.title.en}
-                          className="w-12 h-16 object-cover rounded-lg border border-[#B8A16A] shrink-0"
-                        />
-                      ) : (
-                        <div className="w-12 h-16 rounded-lg bg-[#123C32] text-[#B8A16A] flex items-center justify-center text-[10px] font-mono text-center p-1 shrink-0">
-                          No Cover
+                {books
+                  .filter(
+                    (b) =>
+                      adminBookFilterGrade === 'ALL' ||
+                      (b.category === 'Syllabus Books' && b.syllabusGrade === adminBookFilterGrade)
+                  )
+                  .map((b) => (
+                    <div
+                      key={b.id}
+                      className="p-3.5 rounded-2xl border border-black/15 flex flex-wrap justify-between items-center gap-3 font-bold"
+                    >
+                      <div className="flex items-center gap-3">
+                        {b.coverImageUrl ? (
+                          <img
+                            src={b.coverImageUrl}
+                            alt={b.title.en}
+                            className="w-12 h-16 object-cover rounded-lg border border-[#B8A16A] shrink-0"
+                          />
+                        ) : (
+                          <div className="w-12 h-16 rounded-lg bg-[#123C32] text-[#B8A16A] flex items-center justify-center text-[10px] font-mono text-center p-1 shrink-0">
+                            No Cover
+                          </div>
+                        )}
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                              {b.title.en} / {b.title.ta}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-[#123C32]/10 text-[#123C32] dark:text-[#B8A16A] text-[10px] font-extrabold">
+                              {b.category}
+                              {b.syllabusGrade ? ` • Grade ${b.syllabusGrade}` : ''}
+                            </span>
+                          </div>
+                          <div className="text-black/70 dark:text-white/70">{b.author.en}</div>
                         </div>
-                      )}
-                      <div>
-                        <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
-                          {b.title.en} / {b.title.ta} ({b.category})
-                        </div>
-                        <div className="text-black/70 dark:text-white/70">{b.author.en}</div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="px-3 py-1.5 rounded-lg bg-[#F7F5EF] text-[#123C32] border border-black/20 font-extrabold cursor-pointer hover:bg-[#123C32]/10">
+                          <span>{b.coverImageUrl ? 'Change Cover' : 'Upload Cover'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) =>
+                              handleBookCoverFileChange(e, (dataUrl) => {
+                                setBooks((prev) =>
+                                  prev.map((item) =>
+                                    item.id === b.id ? { ...item, coverImageUrl: dataUrl } : item
+                                  )
+                                );
+                              })
+                            }
+                            className="hidden"
+                          />
+                        </label>
+                        <label className="px-3 py-1.5 rounded-lg bg-[#F7F5EF] text-[#123C32] border border-black/20 font-extrabold cursor-pointer hover:bg-[#123C32]/10">
+                          <span>{b.pdfDataUrl ? 'Replace PDF' : 'Attach PDF'}</span>
+                          <input
+                            type="file"
+                            accept=".pdf,.txt,application/pdf,text/plain"
+                            onChange={(e) =>
+                              handleBookPdfFileChange(e, (dataUrl) => {
+                                setBooks((prev) =>
+                                  prev.map((item) =>
+                                    item.id === b.id ? { ...item, pdfDataUrl: dataUrl } : item
+                                  )
+                                );
+                              })
+                            }
+                            className="hidden"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBooks((prev) =>
+                              prev.map((item) =>
+                                item.id === b.id
+                                  ? { ...item, downloadAllowed: !item.downloadAllowed }
+                                  : item
+                              )
+                            )
+                          }
+                          className="px-3 py-1.5 rounded-lg border border-black/20 font-extrabold"
+                        >
+                          Download: {b.downloadAllowed ? 'Allowed' : 'Disabled'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBooks((prev) => prev.filter((item) => item.id !== b.id));
+                            triggerToast(`Deleted book "${b.title.en}"`);
+                          }}
+                          className="p-1.5 rounded-lg text-red-700 hover:bg-red-50"
+                          aria-label={`Delete ${b.title.en}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label className="px-3 py-1.5 rounded-lg bg-[#F7F5EF] text-[#123C32] border border-black/20 font-extrabold cursor-pointer hover:bg-[#123C32]/10">
-                        <span>{b.coverImageUrl ? 'Change Cover Photo' : 'Upload Cover Photo'}</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) =>
-                            handleBookCoverFileChange(e, (dataUrl) => {
-                              setBooks((prev) =>
-                                prev.map((item) =>
-                                  item.id === b.id ? { ...item, coverImageUrl: dataUrl } : item
-                                )
-                              );
-                            })
-                          }
-                          className="hidden"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setBooks((prev) =>
-                            prev.map((item) =>
-                              item.id === b.id
-                                ? { ...item, downloadAllowed: !item.downloadAllowed }
-                                : item
-                            )
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-lg border border-black/20 font-extrabold"
-                      >
-                        Download: {b.downloadAllowed ? 'Allowed' : 'Disabled'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setBooks((prev) => prev.filter((item) => item.id !== b.id))
-                        }
-                        className="p-1.5 rounded-lg text-red-700 hover:bg-red-50"
-                        aria-label={`Delete ${b.title.en}`}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  ))}
               </div>
             </div>
           )}

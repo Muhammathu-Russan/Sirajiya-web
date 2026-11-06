@@ -162,6 +162,8 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [defaultAdmissionSection, setDefaultAdmissionSection] = useState<ProgrammeCode>('Hifl');
+  const [adminInitialModule, setAdminInitialModule] = useState<'overview' | 'library'>('overview');
+  const [adminInitialSyllabusGrade, setAdminInitialSyllabusGrade] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7 | undefined>(undefined);
 
   // CMS & Institutional State (Synchronously hydrated from localStorage + Server DB)
   const [settings, setSettings] = useState<CollegeSettings>(() => {
@@ -169,6 +171,11 @@ export default function App() {
     return {
       ...INITIAL_SETTINGS,
       ...saved,
+      intakeYear: saved.intakeYear || INITIAL_SETTINGS.intakeYear,
+      intakeTargetNote: {
+        ...INITIAL_SETTINGS.intakeTargetNote,
+        ...(saved.intakeTargetNote || {})
+      },
       bankDetails: {
         ...INITIAL_SETTINGS.bankDetails,
         ...(saved.bankDetails || {})
@@ -186,12 +193,15 @@ export default function App() {
       ? initialPortal.programmes
       : AUTHENTIC_PROGRAMMES
   );
-  const [translationsState, setTranslationsState] = useState(UI_TRANSLATIONS);
+  const [translationsState, setTranslationsState] = useState(() =>
+    initialPortal.translationsState && typeof initialPortal.translationsState === 'object'
+      ? { ...UI_TRANSLATIONS, ...initialPortal.translationsState }
+      : UI_TRANSLATIONS
+  );
   const [books, setBooks] = useState<LibraryBook[]>(() => {
-    const rawBooks: LibraryBook[] =
-      Array.isArray(initialPortal.books) && initialPortal.books.length > 0
-        ? initialPortal.books
-        : INITIAL_BOOKS;
+    const rawBooks: LibraryBook[] = Array.isArray(initialPortal.books)
+      ? initialPortal.books
+      : INITIAL_BOOKS;
     return rawBooks.map((book) => {
       if (book.coverImageUrl) return book;
       const seedMatch = INITIAL_BOOKS.find((b) => b.id === book.id);
@@ -271,7 +281,9 @@ export default function App() {
     }
   ]);
 
-  const serverBootstrapDoneRef = useRef(false);
+  const updatedAtRef = useRef<number>(Number(initialPortal.updatedAt) || 0);
+  const isFirstRenderRef = useRef<boolean>(true);
+  const isApplyingRemoteRef = useRef<boolean>(false);
 
   // Merge translations so newly added keys in UI_TRANSLATIONS are always present
   const t = useMemo(() => {
@@ -338,120 +350,11 @@ export default function App() {
     }
   }, [isStaffLoggedIn, activeRole, apiToken]);
 
-  // 1. Fetch & Merge Server Database State on Mount (Never overwrites non-empty local records with empty arrays)
-  useEffect(() => {
-    fetch('/api/public/bootstrap', { headers: { Accept: 'application/json' } })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data) return;
-        if (data.settings) {
-          setSettings((prev) => ({
-            ...INITIAL_SETTINGS,
-            ...prev,
-            ...data.settings,
-            bankDetails: {
-              ...INITIAL_SETTINGS.bankDetails,
-              ...(prev.bankDetails || {}),
-              ...(data.settings.bankDetails || {})
-            },
-            email:
-              !data.settings.email ||
-              data.settings.email === 'sirajiyya2002@gmail.com' ||
-              data.settings.email === 'info@sirajiyya.edu.lk'
-                ? 'info@sirajiyya-ac.lk'
-                : data.settings.email
-          }));
-        }
-        if (Array.isArray(data.programmes) && data.programmes.length > 0) {
-          setProgrammes(data.programmes);
-        }
-        if (Array.isArray(data.books) && data.books.length > 0) {
-          setBooks((prev) => {
-            const merged = mergeArrayByKey(prev, data.books, 'id');
-            return merged.map((book) => {
-              if (book.coverImageUrl) return book;
-              const seedMatch = INITIAL_BOOKS.find((b) => b.id === book.id);
-              return seedMatch?.coverImageUrl
-                ? { ...book, coverImageUrl: seedMatch.coverImageUrl }
-                : book;
-            });
-          });
-        }
-        if (Array.isArray(data.masooraItems) && data.masooraItems.length > 0) {
-          setMasooraItems((prev) => mergeArrayByKey(prev, data.masooraItems, 'id'));
-        }
-        if (Array.isArray(data.news) && data.news.length > 0) {
-          setNews((prev) => mergeArrayByKey(prev, data.news, 'id'));
-        }
-        if (Array.isArray(data.applications) && data.applications.length > 0) {
-          setApplications((prev) => mergeArrayByKey(prev, data.applications, 'id'));
-        }
-        if (data.appNicMap && typeof data.appNicMap === 'object') {
-          setAppNicMap((prev) => ({ ...prev, ...data.appNicMap }));
-        }
-        if (Array.isArray(data.students) && data.students.length > 0) {
-          setStudents((prev) => mergeArrayByKey(prev, data.students, 'studentId'));
-        }
-        if (Array.isArray(data.transactions) && data.transactions.length > 0) {
-          setTransactions((prev) => mergeArrayByKey(prev, data.transactions, 'txnId'));
-        }
-        if (Array.isArray(data.invoices) && data.invoices.length > 0) {
-          setInvoices((prev) => mergeArrayByKey(prev, data.invoices, 'invoiceNumber'));
-        }
-        if (Array.isArray(data.financeEntries) && data.financeEntries.length > 0) {
-          setFinanceEntries((prev) => mergeArrayByKey(prev, data.financeEntries, 'id'));
-        }
-        if (Array.isArray(data.staffAccounts) && data.staffAccounts.length > 0) {
-          setStaffAccounts((prev) => mergeArrayByKey(prev, data.staffAccounts, 'email'));
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        serverBootstrapDoneRef.current = true;
-      });
-  }, []);
-
-  // 2. Fetch full admin records from /api/admin/state when authenticated and merge safely
-  useEffect(() => {
-    if (!isStaffLoggedIn) return;
-    const headers: Record<string, string> = { Accept: 'application/json' };
-    if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
-
-    fetch('/api/admin/state', { headers })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data) return;
-        if (Array.isArray(data.applications) && data.applications.length > 0) {
-          setApplications((prev) => mergeArrayByKey(prev, data.applications, 'id'));
-        }
-        if (data.appNicMap && typeof data.appNicMap === 'object') {
-          setAppNicMap((prev) => ({ ...prev, ...data.appNicMap }));
-        }
-        if (Array.isArray(data.students) && data.students.length > 0) {
-          setStudents((prev) => mergeArrayByKey(prev, data.students, 'studentId'));
-        }
-        if (Array.isArray(data.transactions) && data.transactions.length > 0) {
-          setTransactions((prev) => mergeArrayByKey(prev, data.transactions, 'txnId'));
-        }
-        if (Array.isArray(data.invoices) && data.invoices.length > 0) {
-          setInvoices((prev) => mergeArrayByKey(prev, data.invoices, 'invoiceNumber'));
-        }
-        if (Array.isArray(data.financeEntries) && data.financeEntries.length > 0) {
-          setFinanceEntries((prev) => mergeArrayByKey(prev, data.financeEntries, 'id'));
-        }
-        if (Array.isArray(data.staffAccounts) && data.staffAccounts.length > 0) {
-          setStaffAccounts((prev) => mergeArrayByKey(prev, data.staffAccounts, 'email'));
-        }
-        if (Array.isArray(data.auditLogs) && data.auditLogs.length > 0) {
-          setAuditLogs((prev) => mergeArrayByKey(prev, data.auditLogs, 'id'));
-        }
-      })
-      .catch(() => {});
-  }, [isStaffLoggedIn, apiToken]);
-
-  // 3. Persist state changes to localStorage & Server Database (/api/admin/sync)
-  useEffect(() => {
-    const payload = {
+  // Helper to build and sync current state to localStorage + Server Database (/api/admin/sync)
+  const syncStateToServerAndStorage = (customUpdatedAt?: number) => {
+    const ts = customUpdatedAt ?? updatedAtRef.current;
+    const fullPayload = {
+      updatedAt: ts,
       settings,
       programmes,
       books,
@@ -464,26 +367,185 @@ export default function App() {
       invoices,
       financeEntries,
       staffAccounts,
-      auditLogs
+      auditLogs,
+      translationsState
     };
+
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(fullPayload));
     } catch {
-      // Ignore storage quota errors
+      // QuotaExceededError fallback: strip heavy PDF/cover base64 strings only for localStorage cache
+      try {
+        const lightPayload = {
+          ...fullPayload,
+          books: books.map((b) => ({
+            ...b,
+            pdfDataUrl: undefined,
+            coverImageUrl:
+              b.coverImageUrl && b.coverImageUrl.length > 100000 ? undefined : b.coverImageUrl
+          }))
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(lightPayload));
+      } catch {
+        // Ignore storage errors
+      }
     }
 
-    if (serverBootstrapDoneRef.current) {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        Accept: 'application/json'
-      };
-      if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
-      fetch('/api/admin/sync', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload)
-      }).catch(() => {});
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    };
+    if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
+    fetch('/api/admin/sync', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(fullPayload)
+    }).catch(() => {});
+  };
+
+  // Apply server snapshot only when server state is newer or local state is uninitialized
+  const applyServerSnapshotIfNewer = (data: Record<string, any>) => {
+    if (!data || typeof data !== 'object') return;
+    const remoteUpdatedAt = Number(data.updatedAt) || 0;
+    const localUpdatedAt = updatedAtRef.current;
+
+    // If local browser has newer saved changes than server, push local changes to server instead of overwriting!
+    if (localUpdatedAt > 0 && remoteUpdatedAt < localUpdatedAt) {
+      syncStateToServerAndStorage(localUpdatedAt);
+      return;
     }
+
+    // If server has never been synced yet (remoteUpdatedAt === 0) and we already have local data, keep local
+    const serverHasData =
+      remoteUpdatedAt > 0 ||
+      (data.settings && Object.keys(data.settings).length > 0) ||
+      (Array.isArray(data.students) && data.students.length > 0) ||
+      (Array.isArray(data.applications) && data.applications.length > 0);
+
+    if (!serverHasData && localUpdatedAt > 0) {
+      return;
+    }
+
+    isApplyingRemoteRef.current = true;
+    if (remoteUpdatedAt > 0) {
+      updatedAtRef.current = remoteUpdatedAt;
+    }
+
+    if (data.settings && typeof data.settings === 'object') {
+      setSettings((prev) => ({
+        ...INITIAL_SETTINGS,
+        ...prev,
+        ...data.settings,
+        intakeYear: data.settings.intakeYear || prev.intakeYear || INITIAL_SETTINGS.intakeYear,
+        intakeTargetNote: {
+          ...INITIAL_SETTINGS.intakeTargetNote,
+          ...(prev.intakeTargetNote || {}),
+          ...(data.settings.intakeTargetNote || {})
+        },
+        bankDetails: {
+          ...INITIAL_SETTINGS.bankDetails,
+          ...(prev.bankDetails || {}),
+          ...(data.settings.bankDetails || {})
+        },
+        email:
+          !data.settings.email ||
+          data.settings.email === 'sirajiyya2002@gmail.com' ||
+          data.settings.email === 'info@sirajiyya.edu.lk'
+            ? 'info@sirajiyya-ac.lk'
+            : data.settings.email
+      }));
+    }
+    if (Array.isArray(data.programmes) && data.programmes.length > 0) {
+      setProgrammes(data.programmes);
+    }
+    if (Array.isArray(data.books)) {
+      if (remoteUpdatedAt > 0 || data.books.length > 0) {
+        setBooks(
+          data.books.map((book: LibraryBook) => {
+            if (book.coverImageUrl) return book;
+            const seedMatch = INITIAL_BOOKS.find((b) => b.id === book.id);
+            return seedMatch?.coverImageUrl
+              ? { ...book, coverImageUrl: seedMatch.coverImageUrl }
+              : book;
+          })
+        );
+      }
+    }
+    if (Array.isArray(data.masooraItems) && (remoteUpdatedAt > 0 || data.masooraItems.length > 0)) {
+      setMasooraItems(data.masooraItems);
+    }
+    if (Array.isArray(data.news) && (remoteUpdatedAt > 0 || data.news.length > 0)) {
+      setNews(data.news);
+    }
+    if (Array.isArray(data.applications) && (remoteUpdatedAt > 0 || data.applications.length > 0)) {
+      setApplications(data.applications);
+    }
+    if (data.appNicMap && typeof data.appNicMap === 'object') {
+      setAppNicMap((prev) => ({ ...prev, ...data.appNicMap }));
+    }
+    if (Array.isArray(data.students) && (remoteUpdatedAt > 0 || data.students.length > 0)) {
+      setStudents(data.students);
+    }
+    if (Array.isArray(data.transactions) && (remoteUpdatedAt > 0 || data.transactions.length > 0)) {
+      setTransactions(data.transactions);
+    }
+    if (Array.isArray(data.invoices) && (remoteUpdatedAt > 0 || data.invoices.length > 0)) {
+      setInvoices(data.invoices);
+    }
+    if (Array.isArray(data.financeEntries) && (remoteUpdatedAt > 0 || data.financeEntries.length > 0)) {
+      setFinanceEntries(data.financeEntries);
+    }
+    if (Array.isArray(data.staffAccounts) && data.staffAccounts.length > 0) {
+      setStaffAccounts(mergeArrayByKey(DEFAULT_STAFF_ACCOUNTS, data.staffAccounts, 'email'));
+    }
+    if (Array.isArray(data.auditLogs) && data.auditLogs.length > 0) {
+      setAuditLogs(data.auditLogs);
+    }
+    if (data.translationsState && typeof data.translationsState === 'object') {
+      setTranslationsState((prev: Record<LanguageCode, Record<string, string>>) => ({ ...prev, ...data.translationsState }));
+    }
+
+    setTimeout(() => {
+      isApplyingRemoteRef.current = false;
+    }, 50);
+  };
+
+  // 1. Fetch & Hydrate Server Database State on Mount
+  useEffect(() => {
+    fetch('/api/public/bootstrap', { headers: { Accept: 'application/json' } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) applyServerSnapshotIfNewer(data);
+      })
+      .catch(() => {});
+  }, []);
+
+  // 2. Fetch full admin records from /api/admin/state when authenticated
+  useEffect(() => {
+    if (!isStaffLoggedIn) return;
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
+
+    fetch('/api/admin/state', { headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) applyServerSnapshotIfNewer(data);
+      })
+      .catch(() => {});
+  }, [isStaffLoggedIn, apiToken]);
+
+  // 3. Persist every website state change immediately to localStorage & Server Database (/api/admin/sync)
+  useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
+    if (isApplyingRemoteRef.current) {
+      return;
+    }
+    const nowTs = Date.now();
+    updatedAtRef.current = nowTs;
+    syncStateToServerAndStorage(nowTs);
   }, [
     settings,
     programmes,
@@ -498,7 +560,7 @@ export default function App() {
     financeEntries,
     staffAccounts,
     auditLogs,
-    apiToken
+    translationsState
   ]);
 
   const triggerToast = (msg: string) => {
@@ -1202,23 +1264,29 @@ export default function App() {
       )}
 
       {/* =========================================================================
-          MAIN HEADER & NAVIGATION
+          MAIN HEADER & NAVIGATION (RESPONSIVE ACROSS ENGLISH, TAMIL & ARABIC)
           ========================================================================= */}
       <header className="no-print sticky top-0 z-40 bg-white/95 dark:bg-[#122922]/95 backdrop-blur-xl border-b border-[#123C32]/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
-          {/* Zone 1: Brand Logo & Single-Line Wordmark */}
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
+          {/* Zone 1: Brand Logo & Responsive Wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('home')}
-            className="flex items-center gap-3 text-left rtl:text-right shrink-0 cursor-pointer"
+            className="flex items-center gap-2.5 sm:gap-3 text-left rtl:text-right min-w-0 cursor-pointer"
           >
             <img
               src="/assets/aistudio/logo_501c7ab4.png"
               alt="Sirajiyya Arabic College Logo"
               referrerPolicy="no-referrer"
-              className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-contain bg-white p-0.5 border border-[#B8A16A]/40 shadow-sm shrink-0"
+              className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-contain bg-white p-0.5 border border-[#B8A16A]/40 shadow-sm shrink-0"
             />
-            <span className="text-base sm:text-xl lg:text-2xl font-extrabold tracking-tight text-[#123C32] dark:text-[#F7F5EF] font-serif whitespace-nowrap">
+            <span
+              className={`font-extrabold text-[#123C32] dark:text-[#F7F5EF] font-serif ${
+                currentLang === 'ta'
+                  ? 'text-[13px] sm:text-base lg:text-lg 2xl:text-xl leading-tight line-clamp-2 sm:whitespace-nowrap'
+                  : 'text-sm sm:text-xl lg:text-2xl tracking-tight whitespace-nowrap truncate'
+              }`}
+            >
               {settings.collegeName[currentLang] || settings.collegeName.en}
             </span>
           </button>
@@ -1226,7 +1294,9 @@ export default function App() {
           {/* Zone 2: Primary Navigation Links */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden xl:flex items-center gap-0.5 text-xs font-extrabold text-[#171917] dark:text-[#F7F5EF]"
+            className={`hidden xl:flex items-center gap-0.5 font-extrabold text-[#171917] dark:text-[#F7F5EF] ${
+              currentLang === 'ta' ? 'text-[11px] 2xl:text-xs' : 'text-xs'
+            }`}
           >
             {[
               { id: 'home', label: t.nav.home },
@@ -1246,7 +1316,9 @@ export default function App() {
                   setActiveTab(item.id);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className={`px-2.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`${
+                  currentLang === 'ta' ? 'px-2 py-1.5' : 'px-2.5 py-1.5'
+                } rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === item.id
                     ? 'bg-[#123C32] text-[#F7F5EF] shadow-sm'
                     : 'hover:bg-[#123C32]/10 dark:hover:bg-white/10'
@@ -1265,13 +1337,13 @@ export default function App() {
                 setActiveTab('donate');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-[11.5px] font-extrabold shadow-xs transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-full text-[11px] sm:text-[11.5px] font-extrabold shadow-xs transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'donate'
                   ? 'bg-[#123C32] text-[#B8A16A] ring-2 ring-[#B8A16A]'
                   : 'bg-[#B8A16A] hover:bg-[#c9b37c] text-[#123C32]'
               }`}
             >
-              <Heart className="w-3.5 h-3.5 fill-current" />
+              <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
               <span>{t.nav.donate || 'Donate'}</span>
             </button>
 
@@ -1281,7 +1353,7 @@ export default function App() {
                 setActiveTab('admissions');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-[11.5px] font-extrabold bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-sm transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-[11px] sm:text-[11.5px] font-extrabold bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-sm transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{t.hero.applyBtn}</span>
             </button>
@@ -1290,7 +1362,7 @@ export default function App() {
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle navigation menu"
-              className="xl:hidden p-2 rounded-xl text-[#123C32] dark:text-[#F7F5EF]"
+              className="xl:hidden p-2 rounded-xl text-[#123C32] dark:text-[#F7F5EF] shrink-0"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -1426,6 +1498,13 @@ export default function App() {
             logAdminAction={logAdminAction}
             dispatchNotification={dispatchNotification}
             triggerToast={triggerToast}
+            onForceSyncDatabase={() => {
+              const nowTs = Date.now();
+              updatedAtRef.current = nowTs;
+              syncStateToServerAndStorage(nowTs);
+            }}
+            initialModule={adminInitialModule}
+            initialSyllabusGrade={adminInitialSyllabusGrade}
           />
         ) : (
           <PublicViews
@@ -1470,6 +1549,13 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             triggerToast={triggerToast}
+            isStaffLoggedIn={isStaffLoggedIn}
+            onOpenStaffSyllabusUpload={(grade) => {
+              setAdminInitialModule('library');
+              setAdminInitialSyllabusGrade(grade);
+              setActiveTab('staff');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
           />
         )}
       </main>

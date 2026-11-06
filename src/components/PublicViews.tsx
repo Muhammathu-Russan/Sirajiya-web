@@ -49,7 +49,107 @@ interface PublicViewsProps {
   news: NewsArticle[];
   onSelectProgrammeForAdmission: (prog: ProgrammeCode) => void;
   triggerToast: (msg: string) => void;
+  isStaffLoggedIn?: boolean;
+  onOpenStaffSyllabusUpload?: (grade: 1 | 2 | 3 | 4 | 5 | 6 | 7) => void;
 }
+
+const SYLLABUS_GRADES_META: {
+  grade: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  title: { en: string; ta: string; ar: string };
+  subtitle: { en: string; ta: string; ar: string };
+}[] = [
+  {
+    grade: 1,
+    title: {
+      en: 'Grade 1 — Foundation & Primary Arabic',
+      ta: 'தரம் 1 — அடிப்படை அரபு & தஜ்வீத்',
+      ar: 'الصف الأول — التأسيس واللغة العربية المبكرة'
+    },
+    subtitle: {
+      en: 'Tajweed foundations, basic Arabic vocabulary, Seerah & daily Adab.',
+      ta: 'தஜ்வீத் அடிப்படைகள், ஆரம்ப அரபு சொற்கள், ஸீரத் மற்றும் ஒழுக்கங்கள்.',
+      ar: 'أساسيات التجويد والمفردات العربية والسيرة النبوية والآداب.'
+    }
+  },
+  {
+    grade: 2,
+    title: {
+      en: 'Grade 2 — Elementary Nahw, Sarf & Fiqh',
+      ta: 'தரம் 2 — ஆரம்ப நஹ்வு, ஸர்ஃப் & பிக்ஹ்',
+      ar: 'الصف الثاني — مبادئ النحو والصرف والفقه'
+    },
+    subtitle: {
+      en: 'Ajurrumiyyah primer, morphology tables, Safinatun Najah & Forty Hadith.',
+      ta: 'நஹ்வு மற்றும் ஸர்ஃப் விதிகள், இபாதத் பிக்ஹ் மற்றும் நாற்பது ஹதீஸ்கள்.',
+      ar: 'مبادئ الآجرومية وتصريف الأفعال وسفينة النجاة والأربعون النووية.'
+    }
+  },
+  {
+    grade: 3,
+    title: {
+      en: 'Grade 3 — Intermediate Grammar & Hadith',
+      ta: 'தரம் 3 — இடைநிலை இலக்கணம் & ஹதீஸ்',
+      ar: 'الصف الثالث — النحو المتوسط والحديث النبوي'
+    },
+    subtitle: {
+      en: 'Qatr an-Nada, Riyad as-Salihin, Shafi’i & Hanafi Fiqh texts.',
+      ta: 'கத்ருந் நதா, ரியாளுஸ் ஸாலிஹீன் மற்றும் பிக்ஹ் பாடநூல்கள்.',
+      ar: 'قطر الندى ورياض الصالحين ومتون الفقه المذهبي.'
+    }
+  },
+  {
+    grade: 4,
+    title: {
+      en: 'Grade 4 — Rhetoric (Balaghah) & Usul al-Fiqh',
+      ta: 'தரம் 4 — பலாகத் & உஸூலுல் பிக்ஹ்',
+      ar: 'الصف الرابع — البلاغة وأصول الفقه'
+    },
+    subtitle: {
+      en: 'Alfiyyah Ibn Malik, Bulugh al-Maram, Arabic rhetoric & legal principles.',
+      ta: 'அல்பிய்யா இப்னு மாலிக், புலூகுல் மராம் மற்றும் உஸூலுல் பிக்ஹ்.',
+      ar: 'ألفية ابن مالك وبلوغ المرام والبلاغة الواضحة والورقات.'
+    }
+  },
+  {
+    grade: 5,
+    title: {
+      en: 'Grade 5 — Tafsir al-Quran & Mustalah al-Hadith',
+      ta: 'தரம் 5 — அல்குர்ஆன் தப்ஸீர் & ஹதீஸ் கலை',
+      ar: 'الصف الخامس — تفسير القرآن ومصطلح الحديث'
+    },
+    subtitle: {
+      en: 'Tafsir al-Jalalayn, Mishkat al-Masabih, Nukhbat al-Fikar & Inheritance (Faraid).',
+      ta: 'தப்ஸீர் ஜலாலைன், மிஷ்காதுல் மஸாபீஹ் மற்றும் வாரிசுரிமைச் சட்டம் (பராஇழ்).',
+      ar: 'تفسير الجلالين ومشكاة المصابيح ونخبة الفكر وعلم الفرائض.'
+    }
+  },
+  {
+    grade: 6,
+    title: {
+      en: 'Grade 6 — Advanced Fiqh, Aqeedah & Sunan',
+      ta: 'தரம் 6 — உயர்நிலை பிக்ஹ், அகீதா & ஸுனன்',
+      ar: 'الصف السادس — الفقه المتقدم والعقيدة والسنن'
+    },
+    subtitle: {
+      en: 'Minhaj at-Talibin / Hidayah, Aqeedah Tahawiyyah & Sunan collections.',
+      ta: 'மின்ஹாஜுத் தாலிபீன், அகீதா தஹாவிய்யா மற்றும் ஸுனன் கிரந்தங்கள்.',
+      ar: 'منهاج الطالبين والعقيدة الطحاوية ودراسة كتب السنن.'
+    }
+  },
+  {
+    grade: 7,
+    title: {
+      en: 'Grade 7 — Dawrah al-Hadith (Final Graduation Year)',
+      ta: 'தரம் 7 — தௌரத்துல் ஹதீஸ் (இறுதிப் பட்டப்படிப்பு)',
+      ar: 'الصف السابع — دورة الحديث الشريف (السنة النهائية)'
+    },
+    subtitle: {
+      en: 'Sahih al-Bukhari, Sahih Muslim, Jami at-Tirmidhi, Sunan Abi Dawud & Fatwa training.',
+      ta: 'ஸஹீஹுல் புகாரி, ஸஹீஹ் முஸ்லிம், ஜாமிஉத் திர்மிதி மற்றும் பத்வா பயிற்சி.',
+      ar: 'صحيح البخاري وصحيح مسلم وجامع الترمذي وسنن أبي داود والتدريب على الإفتاء.'
+    }
+  }
+];
 
 export function PublicViews({
   activeTab,
@@ -64,12 +164,16 @@ export function PublicViews({
   onReportMasooraItem,
   news,
   onSelectProgrammeForAdmission,
-  triggerToast
+  triggerToast,
+  isStaffLoggedIn,
+  onOpenStaffSyllabusUpload
 }: PublicViewsProps) {
   // Library state
   const [librarySearch, setLibrarySearch] = useState('');
   const [libraryCategory, setLibraryCategory] = useState<string>('All');
+  const [selectedSyllabusGrade, setSelectedSyllabusGrade] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7 | null>(null);
   const [selectedBook, setSelectedBook] = useState<LibraryBook | null>(null);
+  const [readerFontSize, setReaderFontSize] = useState<number>(15);
 
   // Masoora state
   const [masooraFilter, setMasooraFilter] = useState<'all' | MasooraItem['type']>('all');
@@ -124,12 +228,17 @@ export function PublicViews({
 
   const filteredBooks = books.filter((b) => {
     const matchesCat = libraryCategory === 'All' || b.category === libraryCategory;
+    const matchesGrade =
+      libraryCategory !== 'Syllabus Books' ||
+      selectedSyllabusGrade === null ||
+      b.syllabusGrade === selectedSyllabusGrade;
     const q = librarySearch.toLowerCase().trim();
-    if (!q) return matchesCat;
+    if (!q) return matchesCat && matchesGrade;
     const titleStr = (b.title[currentLang] || b.title.en).toLowerCase();
     const authorStr = (b.author[currentLang] || b.author.en).toLowerCase();
     return (
       matchesCat &&
+      matchesGrade &&
       (titleStr.includes(q) || authorStr.includes(q) || b.category.toLowerCase().includes(q))
     );
   });
@@ -138,12 +247,27 @@ export function PublicViews({
     if (!book.downloadAllowed) {
       return;
     }
-    const content = `${settings.collegeName[currentLang] || settings.collegeName.en} — ${t.nav.library}\nReg: ${settings.registrationNumber}\nAddress: ${settings.address[currentLang] || settings.address.en}\n\nTitle: ${book.title[currentLang] || book.title.en} (${book.title.ar})\nAuthor: ${book.author[currentLang] || book.author.en}\nCategory: ${book.category}\nLanguage: ${book.languageLabel}\n\n${book.description[currentLang] || book.description.en}\n`;
+    const safeSlug = (book.title.en || book.id)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+
+    if (book.pdfDataUrl) {
+      const a = document.createElement('a');
+      a.href = book.pdfDataUrl;
+      const ext = book.pdfDataUrl.startsWith('data:application/pdf') ? 'pdf' : 'pdf';
+      a.download = `${safeSlug || book.id}.${ext}`;
+      a.click();
+      triggerToast(book.title[currentLang] || book.title.en);
+      return;
+    }
+
+    const content = `${settings.collegeName[currentLang] || settings.collegeName.en} — ${t.nav.library}\nReg: ${settings.registrationNumber}\nAddress: ${settings.address[currentLang] || settings.address.en}\n\nTitle: ${book.title[currentLang] || book.title.en} (${book.title.ar})\nAuthor: ${book.author[currentLang] || book.author.en}\nCategory: ${book.category}${book.syllabusGrade ? ` (Grade ${book.syllabusGrade})` : ''}\nLanguage: ${book.languageLabel}\n\n--- DESCRIPTION ---\n${book.description[currentLang] || book.description.en}\n\n--- ONLINE CONTENT ---\n${book.onlineContent || book.description[currentLang] || book.description.en}\n`;
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${book.id}-${book.title.en.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.txt`;
+    a.download = `${book.id}-${safeSlug}.txt`;
     a.click();
     URL.revokeObjectURL(url);
     triggerToast(book.title[currentLang] || book.title.en);
@@ -158,6 +282,16 @@ export function PublicViews({
   const getMasooraAnswer = (item: MasooraItem) =>
     item.answerTranslations?.[currentLang] || item.answer;
 
+  const intakeYearDisplay = settings.intakeYear || '2026 / 2027';
+  const intakeTargetDisplay =
+    settings.intakeTargetNote?.[currentLang] ||
+    settings.intakeTargetNote?.en ||
+    (currentLang === 'ta'
+      ? 'ஹிப்ழ் (Hifl) & கிதாப் (Shareeah) பிரிவுகள்'
+      : currentLang === 'ar'
+      ? 'قسم الحفظ وقسم الشريعة (الكتاب)'
+      : 'Hifl (Hifz) & Kitab (Shareeah)');
+
   if (activeTab === 'home') {
     return (
       <div className="space-y-16 pb-20">
@@ -165,15 +299,15 @@ export function PublicViews({
         {settings.intakeOpen && (
           <div className="bg-[#1B4D3E] text-[#F7F5EF] border-b border-[#B8A16A]/35 py-2.5 px-4 text-xs shadow-sm">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4">
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 text-center sm:text-left rtl:sm:text-right">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-center sm:text-left rtl:sm:text-right">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#123C32] border border-[#B8A16A]/50 font-extrabold text-[#B8A16A] tracking-wide uppercase text-[11px] shrink-0">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   <span>
                     {currentLang === 'ta'
-                      ? 'சேர்க்கை திறந்துள்ளது'
+                      ? `சேர்க்கை திறந்துள்ளது (${intakeYearDisplay})`
                       : currentLang === 'ar'
-                      ? 'القبول مفتوح'
-                      : 'Admissions Open'}
+                      ? `القبول مفتوح (${intakeYearDisplay})`
+                      : `Admissions Open (${intakeYearDisplay})`}
                   </span>
                 </span>
                 <span className="inline-flex items-center gap-1 font-mono font-bold text-[#B8A16A] text-[11px] shrink-0">
@@ -183,7 +317,7 @@ export function PublicViews({
                   </span>
                 </span>
                 <span className="font-bold text-[#F7F5EF]">
-                  {settings.intakeBannerText[currentLang] || settings.intakeBannerText.en}
+                  {intakeTargetDisplay} • {settings.intakeBannerText[currentLang] || settings.intakeBannerText.en}
                 </span>
               </div>
 
@@ -225,34 +359,49 @@ export function PublicViews({
               </div>
             </div>
 
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#123C32]/10 dark:bg-white/10 text-[#123C32] dark:text-[#B8A16A] text-xs font-extrabold tracking-wide mb-5">
-              <Sparkles className="w-3.5 h-3.5 text-[#B8A16A]" />
-              <span>{t.hero.badge}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono font-bold">{settings.registrationNumber}</span>
-            </div>
+            {/* Admissions Open Hero Badge — Hidden automatically when intake is closed */}
+            {settings.intakeOpen && (
+              <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-[#123C32]/10 dark:bg-white/10 text-[#123C32] dark:text-[#B8A16A] text-xs font-extrabold tracking-wide mb-5 max-w-full">
+                <Sparkles className="w-3.5 h-3.5 text-[#B8A16A] shrink-0" />
+                <span>
+                  {currentLang === 'ta'
+                    ? `புதிய மாணவர் சேர்க்கை (${intakeYearDisplay}) — ${intakeTargetDisplay}`
+                    : currentLang === 'ar'
+                    ? `القبول مفتوح (${intakeYearDisplay}) — ${intakeTargetDisplay}`
+                    : `Admissions Open (${intakeYearDisplay}) — ${intakeTargetDisplay}`}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono font-bold">{settings.registrationNumber}</span>
+              </div>
+            )}
 
             <div>
-              <h1 className="page-title-hover text-3xl sm:text-5xl lg:text-6xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] tracking-tight leading-[1.16] max-w-4xl mx-auto balance">
+              <h1
+                className={`page-title-hover font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] max-w-4xl mx-auto balance ${
+                  currentLang === 'ta'
+                    ? 'text-2xl sm:text-4xl lg:text-5xl leading-[1.38] tracking-normal'
+                    : 'text-3xl sm:text-5xl lg:text-6xl leading-[1.16] tracking-tight'
+                }`}
+              >
                 {t.hero.title}
               </h1>
             </div>
 
-            <p className="mt-5 text-base sm:text-lg text-[#171917] dark:text-[#F7F5EF]/90 max-w-3xl mx-auto font-semibold leading-relaxed">
+            <p className="mt-5 text-sm sm:text-lg text-[#171917] dark:text-[#F7F5EF]/90 max-w-3xl mx-auto font-semibold leading-relaxed">
               {t.hero.description}
             </p>
 
             {/* Primary & Secondary Action Buttons (Including Item 9: Donate Button redirecting to Donation Payment Page) */}
-            <div className="mt-8 flex flex-wrap justify-center items-center gap-3.5">
+            <div className="mt-8 flex flex-wrap justify-center items-center gap-3">
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab('admissions');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="px-7 py-3.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] flex items-center gap-2 border border-[#B8A16A]/40 whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-6 sm:px-7 py-3.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-lg transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] flex items-center justify-center gap-2 border border-[#B8A16A]/40 cursor-pointer"
               >
-                <GraduationCap className="w-4 h-4 text-[#B8A16A]" />
+                <GraduationCap className="w-4 h-4 text-[#B8A16A] shrink-0" />
                 <span>{t.hero.applyBtn}</span>
               </button>
 
@@ -262,9 +411,9 @@ export function PublicViews({
                   setActiveTab('fees');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="px-7 py-3.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-white dark:bg-[#16332A] hover:bg-[#F7F5EF] text-[#123C32] dark:text-[#F7F5EF] shadow-sm border border-[#123C32]/25 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-6 sm:px-7 py-3.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-white dark:bg-[#16332A] hover:bg-[#F7F5EF] text-[#123C32] dark:text-[#F7F5EF] shadow-sm border border-[#123C32]/25 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] flex items-center justify-center gap-2 cursor-pointer"
               >
-                <CreditCard className="w-4 h-4 text-[#B8A16A]" />
+                <CreditCard className="w-4 h-4 text-[#B8A16A] shrink-0" />
                 <span>{t.hero.payFeeBtn}</span>
               </button>
 
@@ -274,9 +423,9 @@ export function PublicViews({
                   setActiveTab('donate');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="px-7 py-3.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-[#B8A16A] hover:bg-[#c9b37c] text-[#123C32] shadow-md border border-[#123C32]/15 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-6 sm:px-7 py-3.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-[#B8A16A] hover:bg-[#c9b37c] text-[#123C32] shadow-md border border-[#123C32]/15 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Heart className="w-4 h-4 text-[#123C32] fill-[#123C32]/15" />
+                <Heart className="w-4 h-4 text-[#123C32] fill-[#123C32]/15 shrink-0" />
                 <span>{t.hero.donateBtn || 'Donate Now'}</span>
               </button>
             </div>
@@ -671,12 +820,17 @@ export function PublicViews({
   if (activeTab === 'library') {
     const categories = [
       'All',
+      'Syllabus Books',
       'Quranic Sciences',
       'Hadith & Sunnah',
       'Fiqh & Usul',
       'Arabic Language',
       'Islamic Heritage'
     ];
+
+    const syllabusBooksCount = books.filter((b) => b.category === 'Syllabus Books').length;
+    const activeGradeMeta = SYLLABUS_GRADES_META.find((g) => g.grade === selectedSyllabusGrade);
+
     return (
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
         <div className="text-center max-w-3xl mx-auto">
@@ -686,6 +840,56 @@ export function PublicViews({
           <p className="text-sm font-semibold text-[#171917]/80 dark:text-white/80 mt-2">
             {lp.subtitle}
           </p>
+        </div>
+
+        {/* Dedicated Syllabus Books (Grade 1 – Grade 7) Feature Banner */}
+        <div className="p-6 sm:p-7 rounded-3xl bg-gradient-to-r from-[#123C32] via-[#1B4D3E] to-[#123C32] text-[#F7F5EF] border-2 border-[#B8A16A]/60 shadow-lg flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/25 border border-[#B8A16A]/45 text-[#B8A16A] text-[11px] font-extrabold uppercase tracking-wider">
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>
+                {currentLang === 'ta'
+                  ? 'பாடத்திட்ட நூல்கள் • தரம் 1 முதல் தரம் 7 வரை'
+                  : currentLang === 'ar'
+                  ? 'كتب المنهج الدراسي • الصف الأول إلى الصف السابع'
+                  : 'Official College Curriculum • Grade 1 to Grade 7'}
+              </span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-bold font-serif text-[#F7F5EF]">
+              {currentLang === 'ta'
+                ? 'பாடத்திட்ட நூல்கள் (Syllabus Books — தரம் 1 முதல் 7 வரை)'
+                : currentLang === 'ar'
+                ? 'كتب المنهج الدراسي (الصف ١ – ٧)'
+                : 'Syllabus Books — Grade 1 to Grade 7'}
+            </h2>
+            <p className="text-xs sm:text-sm font-semibold text-[#F7F5EF]/90 max-w-2xl leading-relaxed">
+              {currentLang === 'ta'
+                ? 'ஒவ்வொரு தரத்தையும் (தரம் 1 – 7) திறந்து பாடப்புத்தகங்களை இணைய வழியாகப் படிக்கவும் (Read Online) மற்றும் பதிவிறக்கம் (Download) செய்யவும். (நூல் பதிவேற்றம்: ஆசிரியர்கள் / நிர்வாகம் மட்டும்)'
+                : currentLang === 'ar'
+                ? 'افتح كل صف دراسي (من الصف ١ إلى الصف ٧) لقراءة الكتب عبر الإنترنت أو تحميلها مباشرة.'
+                : 'Explore all 7 academic grades (Grade 1 – Grade 7). Read syllabus books online or download copies directly. (Book uploads restricted to authorised college staff)'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setLibraryCategory('Syllabus Books');
+                setSelectedSyllabusGrade(null);
+              }}
+              className="px-5 py-3 rounded-2xl bg-[#B8A16A] hover:bg-[#c9b37c] text-[#123C32] font-extrabold text-xs sm:text-sm shadow-md transition-all cursor-pointer flex items-center gap-2"
+            >
+              <GraduationCap className="w-4 h-4" />
+              <span>
+                {currentLang === 'ta'
+                  ? `பாடத்திட்ட நூல்களைத் திறக்க (தரம் 1–7) (${syllabusBooksCount})`
+                  : currentLang === 'ar'
+                  ? `افتح كتب المنهج (الصف ١–٧) (${syllabusBooksCount})`
+                  : `Open Syllabus Books (Grades 1–7) (${syllabusBooksCount})`}
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* Search & Category Filter */}
@@ -702,15 +906,24 @@ export function PublicViews({
             />
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 justify-center md:justify-end">
             {categories.map((cat) => (
               <button
                 key={cat}
                 type="button"
-                onClick={() => setLibraryCategory(cat)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 ${
+                onClick={() => {
+                  setLibraryCategory(cat);
+                  if (cat !== 'Syllabus Books') {
+                    setSelectedSyllabusGrade(null);
+                  }
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   libraryCategory === cat
-                    ? 'bg-[#123C32] text-[#F7F5EF]'
+                    ? cat === 'Syllabus Books'
+                      ? 'bg-[#B8A16A] text-[#123C32] shadow-sm ring-2 ring-[#123C32]'
+                      : 'bg-[#123C32] text-[#F7F5EF]'
+                    : cat === 'Syllabus Books'
+                    ? 'bg-[#B8A16A]/25 text-[#123C32] dark:text-[#B8A16A] border border-[#B8A16A] hover:bg-[#B8A16A]/40'
                     : 'bg-[#F7F5EF] dark:bg-white/10 text-[#123C32] dark:text-white hover:bg-[#123C32]/15'
                 }`}
               >
@@ -720,136 +933,426 @@ export function PublicViews({
           </div>
         </div>
 
-        {/* Book Card Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {filteredBooks.map((book) => (
-            <div
-              key={book.id}
-              className="bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 overflow-hidden shadow-sm hover:shadow-lg transition-all flex flex-col justify-between"
-            >
+        {/* SYLLABUS BOOKS — 7 BEAUTIFUL GRADE CARDS (GRADE 1 TO GRADE 7) */}
+        {libraryCategory === 'Syllabus Books' && selectedSyllabusGrade === null && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-[#152E26] p-5 rounded-3xl border border-[#B8A16A]/40">
               <div>
-                {book.coverImageUrl ? (
-                  <div className="h-44 relative overflow-hidden bg-[#0F291E] border-b-2 border-[#B8A16A]">
-                    <img
-                      src={book.coverImageUrl}
-                      alt={book.title[currentLang] || book.title.en}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                ) : (
-                  <div className="h-44 bg-gradient-to-br from-[#123C32] via-[#1B4D3E] to-[#0D2B24] p-5 flex flex-col justify-between text-[#F7F5EF] relative border-b-2 border-[#B8A16A]">
-                    <div className="text-[11px] font-bold text-[#B8A16A]">
-                      {lp.categories?.[book.category] || book.category}
-                    </div>
-                    <div className="my-auto text-center px-2">
-                      <div className="font-serif font-bold text-base text-[#F7F5EF] line-clamp-2">
-                        {book.title.ar}
-                      </div>
-                      <div className="text-xs font-semibold text-[#B8A16A] mt-1 line-clamp-1">
-                        {book.title[currentLang] || book.title.en}
-                      </div>
-                    </div>
-                    <div className="flex justify-between items-center text-[11px] text-white/90 font-mono">
-                      <span>{book.languageLabel}</span>
-                      {book.pages && (
-                        <span>
-                          {book.pages} {lp.pagesLabel}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <div className="p-5 space-y-2">
-                  <h3 className="font-serif font-bold text-base text-[#123C32] dark:text-[#F7F5EF]">
-                    {book.title[currentLang] || book.title.en}
-                  </h3>
-                  <div className="text-xs font-bold text-[#B8A16A]">
-                    {book.author[currentLang] || book.author.en}
-                  </div>
-                  <p className="text-xs font-semibold text-[#171917] dark:text-white/85 line-clamp-3 leading-relaxed">
-                    {book.description[currentLang] || book.description.en}
-                  </p>
-                </div>
+                <h2 className="text-xl sm:text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  {currentLang === 'ta'
+                    ? 'பாடத்திட்ட நூல்கள் — தரம் 1 முதல் தரம் 7 வரை தேர்ந்தெடுக்கவும்'
+                    : currentLang === 'ar'
+                    ? 'كتب المنهج الدراسي — اختر الصف الدراسي (١ – ٧)'
+                    : 'Select a Syllabus Grade (Grade 1 – Grade 7)'}
+                </h2>
+                <p className="text-xs font-semibold text-[#171917]/75 dark:text-white/75 mt-1">
+                  {currentLang === 'ta'
+                    ? 'எந்தவொரு தரத்தையும் கிளிக் செய்து அந்தத் தரத்திற்கான அனைத்து பாடப்புத்தகங்களையும் ஆன்லைனில் படிக்கலாம் மற்றும் பதிவிறக்கம் செய்யலாம்.'
+                    : currentLang === 'ar'
+                    ? 'اضغط على أي صف لعرض جميع الكتب الدراسية الخاصة به وقراءتها عبر الإنترنت أو تنزيلها.'
+                    : 'Click on any grade below to open its syllabus books for online reading and download.'}
+                </p>
               </div>
-
-              <div className="p-5 pt-0 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedBook(book)}
-                  className="px-3.5 py-2 rounded-xl border border-[#123C32]/25 text-xs font-extrabold text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32]/5"
-                >
-                  {lp.detailsBtn}
-                </button>
-                {book.downloadAllowed ? (
+              <div className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A] bg-[#F7F5EF] dark:bg-black/25 px-4 py-2 rounded-2xl border border-[#B8A16A]/40 shrink-0">
+                {isStaffLoggedIn ? (
                   <button
                     type="button"
-                    onClick={() => handleDownloadBook(book)}
-                    className="px-3.5 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold flex items-center gap-1.5 hover:bg-[#1B4D3E]"
+                    onClick={() => onOpenStaffSyllabusUpload?.(1)}
+                    className="text-[#123C32] dark:text-[#B8A16A] underline cursor-pointer font-extrabold"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#B8A16A]" />
-                    <span>{lp.downloadBtn}</span>
+                    + Staff Portal: Upload New Syllabus Books
                   </button>
                 ) : (
-                  <span className="text-xs font-bold text-[#171917]/60 dark:text-white/60">
-                    {lp.referenceOnly}
+                  <span>
+                    {currentLang === 'ta'
+                      ? 'நூல் பதிவேற்றம்: ஆசிரியர்கள் (Staff) மட்டும்'
+                      : 'Book Upload: Authorised Staff Only'}
                   </span>
                 )}
               </div>
             </div>
-          ))}
-        </div>
 
-        {/* Book Details Modal */}
-        {selectedBook && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-[#152E26] rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-4 shadow-2xl border border-[#B8A16A]/40">
-              <div className="flex justify-between items-start gap-4">
-                <div>
-                  <div className="text-xs font-bold text-[#B8A16A]">
-                    {lp.categories?.[selectedBook.category] || selectedBook.category}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {SYLLABUS_GRADES_META.map((item) => {
+                const gradeBooks = books.filter(
+                  (b) => b.category === 'Syllabus Books' && b.syllabusGrade === item.grade
+                );
+                return (
+                  <div
+                    key={item.grade}
+                    onClick={() => setSelectedSyllabusGrade(item.grade)}
+                    className="group cursor-pointer bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#123C32]/15 dark:border-[#B8A16A]/25 hover:border-[#B8A16A] p-6 shadow-sm hover:shadow-xl transition-all duration-200 flex flex-col justify-between relative overflow-hidden"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#123C32] text-[#B8A16A] font-mono text-xs font-extrabold shadow-xs">
+                          <GraduationCap className="w-4 h-4" />
+                          <span>
+                            {currentLang === 'ta'
+                              ? `தரம் ${item.grade}`
+                              : currentLang === 'ar'
+                              ? `الصف ${item.grade}`
+                              : `Grade ${item.grade}`}
+                          </span>
+                        </span>
+                        <span className="px-3 py-1 rounded-full bg-[#B8A16A]/20 text-[#123C32] dark:text-[#B8A16A] font-mono text-xs font-extrabold">
+                          {gradeBooks.length}{' '}
+                          {currentLang === 'ta'
+                            ? 'நூல்கள்'
+                            : currentLang === 'ar'
+                            ? 'كتب'
+                            : gradeBooks.length === 1
+                            ? 'Book'
+                            : 'Books'}
+                        </span>
+                      </div>
+
+                      <h3 className="text-lg sm:text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] group-hover:text-[#1B4D3E] dark:group-hover:text-[#B8A16A] transition-colors">
+                        {item.title[currentLang] || item.title.en}
+                      </h3>
+
+                      <p className="text-xs font-semibold text-[#171917]/80 dark:text-white/80 leading-relaxed">
+                        {item.subtitle[currentLang] || item.subtitle.en}
+                      </p>
+                    </div>
+
+                    <div className="mt-6 pt-4 border-t border-black/10 dark:border-white/10 flex items-center justify-between text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A]">
+                      <span>
+                        {currentLang === 'ta'
+                          ? `தரம் ${item.grade} நூல்களைத் திறக்க`
+                          : currentLang === 'ar'
+                          ? `افتح كتب الصف ${item.grade}`
+                          : `Open Grade ${item.grade} Books`}
+                      </span>
+                      <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-1 rtl:rotate-180" />
+                    </div>
                   </div>
-                  <h3 className="text-xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
-                    {selectedBook.title[currentLang] || selectedBook.title.en}
-                  </h3>
-                  <div className="text-xs font-bold text-[#171917]/80 dark:text-white/80 mt-0.5">
-                    {selectedBook.author[currentLang] || selectedBook.author.en}
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* SELECTED SYLLABUS GRADE HEADER BAR (WHEN A GRADE 1–7 IS OPENED) */}
+        {libraryCategory === 'Syllabus Books' && selectedSyllabusGrade !== null && (
+          <div className="bg-white dark:bg-[#152E26] p-5 sm:p-6 rounded-3xl border-2 border-[#B8A16A] shadow-md space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setSelectedSyllabusGrade(null)}
+                className="px-4 py-2 rounded-xl bg-[#F7F5EF] dark:bg-white/10 text-[#123C32] dark:text-[#F7F5EF] text-xs font-extrabold hover:bg-[#123C32] hover:text-[#F7F5EF] transition-colors cursor-pointer"
+              >
+                ←{' '}
+                {currentLang === 'ta'
+                  ? 'அனைத்து 7 தரங்களுக்கும் திரும்புக (தரம் 1 – 7)'
+                  : currentLang === 'ar'
+                  ? 'العودة إلى جميع الصفوف (١ – ٧)'
+                  : 'Back to All 7 Grades (Grade 1 – 7)'}
+              </button>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {([1, 2, 3, 4, 5, 6, 7] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setSelectedSyllabusGrade(g)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-mono font-extrabold transition-all cursor-pointer ${
+                      selectedSyllabusGrade === g
+                        ? 'bg-[#123C32] text-[#B8A16A] shadow-sm'
+                        : 'bg-[#F7F5EF] dark:bg-white/10 text-[#123C32] dark:text-white hover:bg-[#123C32]/15'
+                    }`}
+                  >
+                    {currentLang === 'ta' ? `தரம் ${g}` : `G${g}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-black/10 dark:border-white/10">
+              <div>
+                <div className="text-xs font-mono font-extrabold text-[#B8A16A] uppercase">
+                  {currentLang === 'ta'
+                    ? `பாடத்திட்ட நூல்கள் • தரம் ${selectedSyllabusGrade}`
+                    : `Syllabus Curriculum • Grade ${selectedSyllabusGrade}`}
+                </div>
+                <h2 className="text-xl sm:text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  {activeGradeMeta?.title[currentLang] || activeGradeMeta?.title.en}
+                </h2>
+                <p className="text-xs font-semibold text-[#171917]/80 dark:text-white/80 mt-0.5">
+                  {activeGradeMeta?.subtitle[currentLang] || activeGradeMeta?.subtitle.en}
+                </p>
+              </div>
+
+              {isStaffLoggedIn ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenStaffSyllabusUpload?.(selectedSyllabusGrade)}
+                  className="px-4 py-2.5 rounded-xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] text-xs font-extrabold shadow-sm shrink-0 cursor-pointer"
+                >
+                  + Add / Upload Book to Grade {selectedSyllabusGrade} (Staff)
+                </button>
+              ) : (
+                <div className="px-3.5 py-2 rounded-xl bg-[#F7F5EF] dark:bg-black/25 border border-black/10 text-[11px] font-bold text-[#123C32] dark:text-[#B8A16A] shrink-0">
+                  {currentLang === 'ta'
+                    ? 'ஆன்லைனில் படிக்க & பதிவிறக்க • (பதிவேற்றம்: Staff மட்டும்)'
+                    : 'Readable Online & Downloadable • (Staff Upload Only)'}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Book Card Grid (Shown for All/Other categories OR when a specific Syllabus Grade 1–7 is opened) */}
+        {(libraryCategory !== 'Syllabus Books' || selectedSyllabusGrade !== null) && (
+          <>
+            {filteredBooks.length === 0 ? (
+              <div className="p-10 text-center bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 space-y-3">
+                <div className="text-base font-bold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  {currentLang === 'ta'
+                    ? 'இந்தப் பிரிவில் இன்னும் நூல்கள் சேர்க்கப்படவில்லை.'
+                    : 'No books found in this section yet.'}
+                </div>
+                {isStaffLoggedIn && selectedSyllabusGrade && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenStaffSyllabusUpload?.(selectedSyllabusGrade)}
+                    className="px-5 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold cursor-pointer"
+                  >
+                    + Upload First Book for Grade {selectedSyllabusGrade}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {filteredBooks.map((book) => (
+                  <div
+                    key={book.id}
+                    className="bg-white dark:bg-[#152E26] rounded-3xl border border-black/10 overflow-hidden shadow-sm hover:shadow-lg transition-all flex flex-col justify-between"
+                  >
+                    <div>
+                      {book.coverImageUrl ? (
+                        <div className="h-48 relative overflow-hidden bg-[#0F291E] border-b-2 border-[#B8A16A]">
+                          <img
+                            src={book.coverImageUrl}
+                            alt={book.title[currentLang] || book.title.en}
+                            className="w-full h-full object-cover"
+                          />
+                          {book.syllabusGrade && (
+                            <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-[#123C32]/90 text-[#B8A16A] font-mono text-[11px] font-extrabold border border-[#B8A16A]/50">
+                              {currentLang === 'ta' ? `தரம் ${book.syllabusGrade}` : `Grade ${book.syllabusGrade}`}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="h-48 bg-gradient-to-br from-[#123C32] via-[#1B4D3E] to-[#0D2B24] p-5 flex flex-col justify-between text-[#F7F5EF] relative border-b-2 border-[#B8A16A]">
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-[#B8A16A]">
+                            <span className="truncate">{lp.categories?.[book.category] || book.category}</span>
+                            {book.syllabusGrade && (
+                              <span className="px-2 py-0.5 rounded bg-black/30 text-[#B8A16A] font-mono shrink-0">
+                                {currentLang === 'ta' ? `தரம் ${book.syllabusGrade}` : `Grade ${book.syllabusGrade}`}
+                              </span>
+                            )}
+                          </div>
+                          <div className="my-auto text-center px-2">
+                            <div className="font-serif font-bold text-base text-[#F7F5EF] line-clamp-2">
+                              {book.title.ar}
+                            </div>
+                            <div className="text-xs font-semibold text-[#B8A16A] mt-1 line-clamp-1">
+                              {book.title[currentLang] || book.title.en}
+                            </div>
+                          </div>
+                          <div className="flex justify-between items-center text-[11px] text-white/90 font-mono">
+                            <span className="truncate">{book.languageLabel}</span>
+                            {book.pages && (
+                              <span className="shrink-0">
+                                {book.pages} {lp.pagesLabel}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="p-5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold text-[#123C32] dark:text-[#B8A16A]">
+                            {lp.categories?.[book.category] || book.category}
+                          </span>
+                          {book.syllabusGrade && (
+                            <span className="text-[11px] font-mono font-extrabold px-2 py-0.5 rounded-md bg-[#123C32]/10 dark:bg-white/10 text-[#123C32] dark:text-[#B8A16A]">
+                              {currentLang === 'ta' ? `தரம் ${book.syllabusGrade}` : `Grade ${book.syllabusGrade}`}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="font-serif font-bold text-base text-[#123C32] dark:text-[#F7F5EF]">
+                          {book.title[currentLang] || book.title.en}
+                        </h3>
+                        <div className="text-xs font-bold text-[#B8A16A]">
+                          {book.author[currentLang] || book.author.en}
+                        </div>
+                        <p className="text-xs font-semibold text-[#171917] dark:text-white/85 line-clamp-3 leading-relaxed">
+                          {book.description[currentLang] || book.description.en}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="p-5 pt-0 flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBook(book)}
+                        className="flex-1 px-3 py-2 rounded-xl border border-[#123C32]/30 text-xs font-extrabold text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32] hover:text-[#F7F5EF] transition-colors text-center cursor-pointer"
+                      >
+                        {currentLang === 'ta'
+                          ? 'ஆன்லைனில் படிக்க'
+                          : currentLang === 'ar'
+                          ? 'اقرأ عبر الإنترنت'
+                          : 'Read Online'}
+                      </button>
+                      {book.downloadAllowed ? (
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadBook(book)}
+                          className="px-3.5 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold flex items-center justify-center gap-1.5 hover:bg-[#1B4D3E] cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#B8A16A]" />
+                          <span>{lp.downloadBtn}</span>
+                        </button>
+                      ) : (
+                        <span className="text-xs font-bold text-[#171917]/60 dark:text-white/60">
+                          {lp.referenceOnly}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Online Book Reader & Details Modal */}
+        {selectedBook && (
+          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+            <div className="bg-white dark:bg-[#152E26] rounded-3xl max-w-3xl w-full p-5 sm:p-8 space-y-5 shadow-2xl border-2 border-[#B8A16A]/60 max-h-[92vh] flex flex-col">
+              <div className="flex justify-between items-start gap-4 border-b border-black/10 dark:border-white/10 pb-4 shrink-0">
+                <div className="flex items-start gap-4">
+                  {selectedBook.coverImageUrl && (
+                    <img
+                      src={selectedBook.coverImageUrl}
+                      alt={selectedBook.title[currentLang] || selectedBook.title.en}
+                      className="w-16 h-22 sm:w-20 sm:h-28 object-cover rounded-xl border-2 border-[#B8A16A] shrink-0"
+                    />
+                  )}
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#B8A16A]">
+                      <span>{lp.categories?.[selectedBook.category] || selectedBook.category}</span>
+                      {selectedBook.syllabusGrade && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#123C32] text-[#B8A16A] font-mono text-[11px]">
+                          {currentLang === 'ta'
+                            ? `தரம் ${selectedBook.syllabusGrade}`
+                            : `Grade ${selectedBook.syllabusGrade}`}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-xl sm:text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                      {selectedBook.title[currentLang] || selectedBook.title.en}
+                    </h3>
+                    <div className="text-xs font-bold text-[#171917]/80 dark:text-white/80 mt-0.5">
+                      {selectedBook.author[currentLang] || selectedBook.author.en}
+                    </div>
+                    <div className="text-[11px] font-mono font-bold text-[#123C32] dark:text-[#B8A16A] mt-1">
+                      {lp.languageLabel}: {selectedBook.languageLabel} · {lp.pagesLabel}:{' '}
+                      {selectedBook.pages || '—'}
+                    </div>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedBook(null)}
                   aria-label={lp.closeBtn}
-                  className="p-1.5 rounded-xl hover:bg-black/5"
+                  className="p-2 rounded-xl bg-[#F7F5EF] dark:bg-white/10 hover:bg-black/10 shrink-0 cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <p className="text-sm font-semibold text-[#171917] dark:text-white/90 leading-relaxed">
-                {selectedBook.description[currentLang] || selectedBook.description.en}
-              </p>
-              <div className="text-xs font-mono font-bold text-[#123C32] dark:text-[#B8A16A]">
-                {lp.languageLabel}: {selectedBook.languageLabel} · {lp.pagesLabel}:{' '}
-                {selectedBook.pages || '—'}
+
+              {/* Online Reading Pane (Supports PDF Viewer + Text Reader with Font Controls) */}
+              <div className="flex-1 overflow-y-auto space-y-4 pr-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F7F5EF] dark:bg-black/30 px-4 py-2.5 rounded-2xl border border-black/10">
+                  <span className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A]">
+                    {currentLang === 'ta'
+                      ? 'ஆன்லைன் வாசிப்புப் பகுதி (Online Reader)'
+                      : currentLang === 'ar'
+                      ? 'القارئ الإلكتروني للكتاب'
+                      : 'Online Book Reader & Study Notes'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setReaderFontSize((s) => Math.max(12, s - 2))}
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#152E26] border border-black/15 text-xs font-mono font-extrabold"
+                    >
+                      A-
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReaderFontSize((s) => Math.min(24, s + 2))}
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#152E26] border border-black/15 text-xs font-mono font-extrabold"
+                    >
+                      A+
+                    </button>
+                  </div>
+                </div>
+
+                {selectedBook.pdfDataUrl &&
+                  selectedBook.pdfDataUrl.startsWith('data:application/pdf') && (
+                    <div className="w-full h-96 rounded-2xl overflow-hidden border-2 border-[#123C32]/20 bg-black/5">
+                      <iframe
+                        title={selectedBook.title.en}
+                        src={selectedBook.pdfDataUrl}
+                        className="w-full h-full border-0"
+                      />
+                    </div>
+                  )}
+
+                <div
+                  style={{ fontSize: `${readerFontSize}px` }}
+                  className="p-5 sm:p-6 rounded-2xl bg-[#F7F5EF]/80 dark:bg-black/25 border border-[#B8A16A]/35 text-[#171917] dark:text-[#F7F5EF] leading-relaxed whitespace-pre-line font-semibold space-y-4"
+                >
+                  <div className="font-serif font-bold text-lg text-[#123C32] dark:text-[#B8A16A] border-b border-black/10 pb-2">
+                    {selectedBook.title.ar} — {selectedBook.title[currentLang] || selectedBook.title.en}
+                  </div>
+                  <p>{selectedBook.description[currentLang] || selectedBook.description.en}</p>
+                  {selectedBook.onlineContent && (
+                    <div className="pt-3 border-t border-black/10 dark:border-white/10">
+                      {selectedBook.onlineContent}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="pt-3 flex justify-end gap-2">
-                {selectedBook.downloadAllowed && (
+
+              <div className="pt-3 border-t border-black/10 dark:border-white/10 flex flex-wrap justify-between items-center gap-3 shrink-0">
+                <span className="text-[11px] font-bold text-[#171917]/70 dark:text-white/70">
+                  {settings.collegeName[currentLang] || settings.collegeName.en} ({settings.registrationNumber})
+                </span>
+                <div className="flex items-center gap-2">
+                  {selectedBook.downloadAllowed && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadBook(selectedBook)}
+                      className="px-5 py-2.5 rounded-xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 text-[#B8A16A]" />
+                      <span>{lp.downloadBtn}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => handleDownloadBook(selectedBook)}
-                    className="px-4 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold flex items-center gap-1.5"
+                    onClick={() => setSelectedBook(null)}
+                    className="px-5 py-2.5 rounded-xl border border-black/20 text-xs font-extrabold cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#B8A16A]" />
-                    <span>{lp.downloadBtn}</span>
+                    {lp.closeBtn}
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setSelectedBook(null)}
-                  className="px-4 py-2 rounded-xl border border-black/20 text-xs font-extrabold"
-                >
-                  {lp.closeBtn}
-                </button>
+                </div>
               </div>
             </div>
           </div>

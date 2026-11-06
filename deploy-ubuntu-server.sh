@@ -14,17 +14,73 @@ cat << 'PHP' > /home/ubuntu/college/routes/api.php
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\Schema\Blueprint;
 
-$getKv = function (string $key, $default = null) {
-    $row = DB::table('college_kv_store')->where('key', $key)->first();
-    return $row ? json_decode($row->value, true) : $default;
+$ensureKvTable = function () {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        if (!Schema::hasTable('college_kv_store')) {
+            Schema::create('college_kv_store', function (Blueprint $table) {
+                $table->string('key', 191)->primary();
+                $table->longText('value')->nullable();
+                $table->timestamp('updated_at')->nullable();
+            });
+        }
+    } catch (\Throwable $e) {
+        // Fallback file store will handle if DB is unreachable
+    }
 };
 
-$setKv = function (string $key, $val) {
-    DB::table('college_kv_store')->updateOrInsert(
-        ['key' => $key],
-        ['value' => json_encode($val, JSON_UNESCAPED_UNICODE), 'updated_at' => now()]
-    );
+$readFallbackJson = function (): array {
+    $path = storage_path('app/sirajiyya_kv_fallback.json');
+    if (file_exists($path)) {
+        $parsed = json_decode(file_get_contents($path), true);
+        if (is_array($parsed)) return $parsed;
+    }
+    return [];
+};
+
+$writeFallbackJson = function (array $store): void {
+    try {
+        $path = storage_path('app/sirajiyya_kv_fallback.json');
+        @file_put_contents($path, json_encode($store, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+    } catch (\Throwable $e) {
+        // Ignore file write error
+    }
+};
+
+$getKv = function (string $key, $default = null) use ($ensureKvTable, $readFallbackJson) {
+    $ensureKvTable();
+    try {
+        $row = DB::table('college_kv_store')->where('key', $key)->first();
+        if ($row && isset($row->value)) {
+            $decoded = json_decode($row->value, true);
+            return $decoded !== null ? $decoded : $default;
+        }
+    } catch (\Throwable $e) {
+        // Fall through to JSON store
+    }
+    $fallback = $readFallbackJson();
+    return array_key_exists($key, $fallback) ? $fallback[$key] : $default;
+};
+
+$setKv = function (string $key, $val) use ($ensureKvTable, $readFallbackJson, $writeFallbackJson) {
+    $ensureKvTable();
+    $fallback = $readFallbackJson();
+    $fallback[$key] = $val;
+    $writeFallbackJson($fallback);
+
+    try {
+        DB::table('college_kv_store')->updateOrInsert(
+            ['key' => $key],
+            ['value' => json_encode($val, JSON_UNESCAPED_UNICODE), 'updated_at' => now()]
+        );
+    } catch (\Throwable $e) {
+        // Saved in fallback JSON store
+    }
 };
 
 // 0. Health Check
@@ -34,6 +90,7 @@ Route::get('/health', function () use ($getKv) {
         'ok' => true,
         'institution' => 'Sirajiyya Arabic College (MRCA/13/1/AC/135)',
         'email' => $settings['email'] ?? 'info@sirajiyya-ac.lk',
+        'updatedAt' => (int) $getKv('updatedAt', 0),
         'timestamp' => now()->toIso8601String(),
     ]);
 });
@@ -45,18 +102,20 @@ Route::get('/public/bootstrap', function () use ($getKv) {
         $settings['email'] = 'info@sirajiyya-ac.lk';
     }
     return response()->json([
-        'settings'       => $settings,
-        'programmes'     => $getKv('programmes', []),
-        'books'          => $getKv('books', []),
-        'masooraItems'   => $getKv('masooraItems', []),
-        'news'           => $getKv('news', []),
-        'applications'   => $getKv('applications', []),
-        'appNicMap'      => $getKv('appNicMap', []),
-        'students'       => $getKv('students', []),
-        'transactions'   => $getKv('transactions', []),
-        'invoices'       => $getKv('invoices', []),
-        'financeEntries' => $getKv('financeEntries', []),
-        'staffAccounts'  => $getKv('staffAccounts', []),
+        'updatedAt'         => (int) $getKv('updatedAt', 0),
+        'settings'          => $settings,
+        'programmes'        => $getKv('programmes', []),
+        'books'             => $getKv('books', []),
+        'masooraItems'      => $getKv('masooraItems', []),
+        'news'              => $getKv('news', []),
+        'applications'      => $getKv('applications', []),
+        'appNicMap'         => $getKv('appNicMap', []),
+        'students'          => $getKv('students', []),
+        'transactions'      => $getKv('transactions', []),
+        'invoices'          => $getKv('invoices', []),
+        'financeEntries'    => $getKv('financeEntries', []),
+        'staffAccounts'     => $getKv('staffAccounts', []),
+        'translationsState' => $getKv('translationsState'),
     ]);
 });
 
@@ -77,6 +136,7 @@ Route::post('/public/admissions', function (Request $request) use ($getKv, $setK
         $nicMap[$application['id']] = (string) $nicNumber;
         $setKv('appNicMap', $nicMap);
     }
+    $setKv('updatedAt', (int) round(microtime(true) * 1000));
 
     return response()->json(['ok' => true, 'referenceNumber' => $application['referenceNumber'] ?? '']);
 });
@@ -143,6 +203,7 @@ Route::post('/public/fees/pay', function (Request $request) use ($getKv, $setKv)
         array_unshift($fins, $financeEntry);
         $setKv('financeEntries', $fins);
     }
+    $setKv('updatedAt', (int) round(microtime(true) * 1000));
 
     return response()->json(['ok' => true]);
 });
@@ -168,6 +229,7 @@ $recordContribution = function (Request $request) use ($getKv, $setKv) {
         array_unshift($fins, $financeEntry);
         $setKv('financeEntries', $fins);
     }
+    $setKv('updatedAt', (int) round(microtime(true) * 1000));
 
     return response()->json(['ok' => true]);
 };
@@ -182,6 +244,7 @@ Route::post('/public/masoora', function (Request $request) use ($getKv, $setKv) 
         $items = $getKv('masooraItems', []);
         array_unshift($items, $post);
         $setKv('masooraItems', $items);
+        $setKv('updatedAt', (int) round(microtime(true) * 1000));
     }
     return response()->json(['ok' => true]);
 });
@@ -229,18 +292,21 @@ Route::post('/auth/login', function (Request $request) use ($getKv) {
 // 9. Admin State Fetch & Full Sync
 Route::get('/admin/state', function () use ($getKv) {
     return response()->json([
-        'settings'       => $getKv('settings'),
-        'programmes'     => $getKv('programmes', []),
-        'books'          => $getKv('books', []),
-        'masooraItems'   => $getKv('masooraItems', []),
-        'news'           => $getKv('news', []),
-        'applications'   => $getKv('applications', []),
-        'appNicMap'      => $getKv('appNicMap', []),
-        'students'       => $getKv('students', []),
-        'transactions'   => $getKv('transactions', []),
-        'invoices'       => $getKv('invoices', []),
-        'financeEntries' => $getKv('financeEntries', []),
-        'staffAccounts'  => $getKv('staffAccounts', []),
+        'updatedAt'         => (int) $getKv('updatedAt', 0),
+        'settings'          => $getKv('settings'),
+        'programmes'        => $getKv('programmes', []),
+        'books'             => $getKv('books', []),
+        'masooraItems'      => $getKv('masooraItems', []),
+        'news'              => $getKv('news', []),
+        'applications'      => $getKv('applications', []),
+        'appNicMap'         => $getKv('appNicMap', []),
+        'students'          => $getKv('students', []),
+        'transactions'      => $getKv('transactions', []),
+        'invoices'          => $getKv('invoices', []),
+        'financeEntries'    => $getKv('financeEntries', []),
+        'staffAccounts'     => $getKv('staffAccounts', []),
+        'auditLogs'         => $getKv('auditLogs', []),
+        'translationsState' => $getKv('translationsState'),
     ]);
 });
 
@@ -248,7 +314,7 @@ Route::post('/admin/sync', function (Request $request) use ($getKv, $setKv) {
     $keys = [
         'settings', 'programmes', 'books', 'masooraItems', 'news',
         'applications', 'students', 'transactions', 'invoices',
-        'financeEntries', 'staffAccounts', 'auditLogs'
+        'financeEntries', 'staffAccounts', 'auditLogs', 'translationsState'
     ];
     foreach ($keys as $k) {
         if ($request->has($k)) {
@@ -259,7 +325,9 @@ Route::post('/admin/sync', function (Request $request) use ($getKv, $setKv) {
         $existing = $getKv('appNicMap', []);
         $setKv('appNicMap', array_merge($existing, $request->input('appNicMap')));
     }
-    return response()->json(['ok' => true, 'syncedAt' => now()->toIso8601String()]);
+    $newUpdatedAt = (int) ($request->input('updatedAt') ?: round(microtime(true) * 1000));
+    $setKv('updatedAt', $newUpdatedAt);
+    return response()->json(['ok' => true, 'updatedAt' => $newUpdatedAt, 'syncedAt' => now()->toIso8601String()]);
 });
 
 // 10. Super Admin Staff Account Management

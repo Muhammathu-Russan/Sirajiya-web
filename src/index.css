@@ -15,6 +15,7 @@
     color: #171917;
     font-weight: 500;
     line-height: 1.65;
+    overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -23,6 +24,32 @@
     font-family: var(--font-serif);
     font-weight: 700;
     letter-spacing: -0.01em;
+  }
+
+  /* Ensure Tamil script (Noto Sans Tamil) aligns cleanly on all devices without glyph clipping or crowding */
+  html[lang="ta"] body {
+    line-height: 1.7;
+    letter-spacing: 0;
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+
+  html[lang="ta"] h1,
+  html[lang="ta"] h2,
+  html[lang="ta"] h3,
+  html[lang="ta"] h4,
+  html[lang="ta"] .font-serif {
+    font-family: 'Noto Sans Tamil', var(--font-sans);
+    letter-spacing: 0;
+    line-height: 1.4;
+    overflow-wrap: break-word;
+  }
+
+  html[lang="ta"] button,
+  html[lang="ta"] a,
+  html[lang="ta"] span,
+  html[lang="ta"] label {
+    letter-spacing: 0;
   }
 
   p, li, td, th, label, input, select, textarea {

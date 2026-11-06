@@ -14,12 +14,23 @@ export interface ProgrammeInfo {
   monthlyFeeLkr: number;
 }
 
+export type LibraryCategory =
+  | 'Syllabus Books'
+  | 'Quranic Sciences'
+  | 'Hadith & Sunnah'
+  | 'Fiqh & Usul'
+  | 'Arabic Language'
+  | 'Islamic Heritage';
+
 export interface LibraryBook {
   id: string;
   title: Record<LanguageCode, string>;
   author: Record<LanguageCode, string>;
-  category: 'Quranic Sciences' | 'Hadith & Sunnah' | 'Fiqh & Usul' | 'Arabic Language' | 'Islamic Heritage';
+  category: LibraryCategory;
+  syllabusGrade?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   description: Record<LanguageCode, string>;
+  onlineContent?: string;
+  pdfDataUrl?: string;
   languageLabel: string;
   pages?: number;
   downloadAllowed: boolean;
@@ -121,6 +132,8 @@ export interface CollegeSettings {
   email: string;
   openingHours: Record<LanguageCode, string>;
   intakeOpen: boolean;
+  intakeYear: string;
+  intakeTargetNote: Record<LanguageCode, string>;
   intakeOpenDate: string;
   intakeCloseDate: string;
   intakeBannerText: Record<LanguageCode, string>;
@@ -172,6 +185,12 @@ export const INITIAL_SETTINGS: CollegeSettings = {
     ar: 'مفتوح دائماً'
   },
   intakeOpen: true,
+  intakeYear: '2026 / 2027',
+  intakeTargetNote: {
+    en: 'Hifl (Hifz) & Kitab (Shareeah)',
+    ta: 'ஹிப்ழ் (Hifl) & கிதாப் (Shareeah)',
+    ar: 'قسم الحفظ (Hifl) وقسم الكتاب (Shareeah)'
+  },
   intakeOpenDate: '2026-10-15',
   intakeCloseDate: '2027-01-31',
   intakeBannerText: {
@@ -609,6 +628,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       languageLabel: 'Language',
       categories: {
         All: 'All Books',
+        'Syllabus Books': 'Syllabus Books (Grades 1–7)',
         'Quranic Sciences': 'Qur’anic Sciences',
         'Hadith & Sunnah': 'Hadith & Sunnah',
         'Fiqh & Usul': 'Fiqh & Usul',
@@ -843,6 +863,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       languageLabel: 'மொழி',
       categories: {
         All: 'அனைத்து நூல்களும்',
+        'Syllabus Books': 'பாடத்திட்ட நூல்கள் (தரம் 1–7)',
         'Quranic Sciences': 'அல்-குர்ஆன் கலைகள்',
         'Hadith & Sunnah': 'ஹதீஸ் & சுன்னா',
         'Fiqh & Usul': 'பிக்ஹ் & உஸூல்',
@@ -1077,6 +1098,7 @@ export const UI_TRANSLATIONS: Record<LanguageCode, Record<string, any>> = {
       languageLabel: 'اللغة',
       categories: {
         All: 'جميع الكتب',
+        'Syllabus Books': 'الكتب المنهجية (الصف ١–٧)',
         'Quranic Sciences': 'علوم القرآن والتجويد',
         'Hadith & Sunnah': 'الحديث والسنة',
         'Fiqh & Usul': 'الفقه وأصوله',

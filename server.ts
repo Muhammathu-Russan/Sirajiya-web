@@ -15,6 +15,7 @@ const DATA_DIR = path.resolve(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'sirajiyya-db.json');
 
 interface DatabaseStore {
+  updatedAt?: number;
   settings: any;
   programmes: any[];
   books: any[];
@@ -28,6 +29,7 @@ interface DatabaseStore {
   financeEntries: any[];
   staffAccounts: StaffAccount[];
   auditLogs: any[];
+  translationsState?: any;
 }
 
 const DEFAULT_STAFF: StaffAccount[] = [
@@ -78,10 +80,7 @@ function readDb(): DatabaseStore {
             : parsed.settings.email
       };
 
-      const rawBooks =
-        Array.isArray(parsed.books) && parsed.books.length > 0
-          ? parsed.books
-          : INITIAL_BOOKS;
+      const rawBooks = Array.isArray(parsed.books) ? parsed.books : INITIAL_BOOKS;
       const mergedBooks = rawBooks.map((book: any) => {
         if (book.coverImageUrl) return book;
         const seedMatch = INITIAL_BOOKS.find((b) => b.id === book.id);
@@ -105,20 +104,17 @@ function readDb(): DatabaseStore {
       }
 
       return {
+        updatedAt: Number(parsed.updatedAt) || 0,
         settings: mergedSettings,
         programmes:
           Array.isArray(parsed.programmes) && parsed.programmes.length > 0
             ? parsed.programmes
             : AUTHENTIC_PROGRAMMES,
         books: mergedBooks,
-        masooraItems:
-          Array.isArray(parsed.masooraItems) && parsed.masooraItems.length > 0
-            ? parsed.masooraItems
-            : INITIAL_MASOORA_ITEMS,
-        news:
-          Array.isArray(parsed.news) && parsed.news.length > 0
-            ? parsed.news
-            : INITIAL_NEWS,
+        masooraItems: Array.isArray(parsed.masooraItems)
+          ? parsed.masooraItems
+          : INITIAL_MASOORA_ITEMS,
+        news: Array.isArray(parsed.news) ? parsed.news : INITIAL_NEWS,
         applications: Array.isArray(parsed.applications) ? parsed.applications : [],
         appNicMap: parsed.appNicMap || {},
         students: Array.isArray(parsed.students) ? parsed.students : [],
@@ -126,13 +122,15 @@ function readDb(): DatabaseStore {
         invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
         financeEntries: Array.isArray(parsed.financeEntries) ? parsed.financeEntries : [],
         staffAccounts: existingStaff,
-        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : []
+        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+        translationsState: parsed.translationsState || undefined
       };
     }
   } catch {
     // Fallback to initial seed
   }
   return {
+    updatedAt: 0,
     settings: INITIAL_SETTINGS,
     programmes: AUTHENTIC_PROGRAMMES,
     books: INITIAL_BOOKS,
@@ -162,7 +160,7 @@ function writeDb(db: DatabaseStore) {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '25mb' }));
+  app.use(express.json({ limit: '50mb' }));
 
   // 0. Server Health & Version Status
   app.get('/api/health', (_req, res) => {
@@ -171,6 +169,7 @@ async function startServer() {
       ok: true,
       institution: 'Sirajiyya Arabic College (MRCA/13/1/AC/135)',
       email: db.settings?.email || INITIAL_SETTINGS.email,
+      updatedAt: db.updatedAt || 0,
       counts: {
         programmes: db.programmes.length,
         books: db.books.length,
@@ -187,6 +186,7 @@ async function startServer() {
   app.get('/api/public/bootstrap', (_req, res) => {
     const db = readDb();
     res.json({
+      updatedAt: db.updatedAt || 0,
       settings: db.settings,
       programmes: db.programmes,
       books: db.books,
@@ -198,7 +198,8 @@ async function startServer() {
       transactions: db.transactions,
       invoices: db.invoices,
       financeEntries: db.financeEntries,
-      staffAccounts: db.staffAccounts
+      staffAccounts: db.staffAccounts,
+      translationsState: db.translationsState
     });
   });
 
@@ -217,6 +218,7 @@ async function startServer() {
     if (nicNumber) {
       db.appNicMap[application.id] = String(nicNumber);
     }
+    db.updatedAt = Date.now();
     writeDb(db);
     res.json({ ok: true, referenceNumber: application.referenceNumber });
   });
@@ -266,6 +268,7 @@ async function startServer() {
     if (transaction) db.transactions.unshift(transaction);
     if (invoice) db.invoices.unshift(invoice);
     if (financeEntry) db.financeEntries.unshift(financeEntry);
+    db.updatedAt = Date.now();
     writeDb(db);
     res.json({ ok: true });
   });
@@ -277,6 +280,7 @@ async function startServer() {
     if (transaction) db.transactions.unshift(transaction);
     if (invoice) db.invoices.unshift(invoice);
     if (financeEntry) db.financeEntries.unshift(financeEntry);
+    db.updatedAt = Date.now();
     writeDb(db);
     res.json({ ok: true });
   });
@@ -287,6 +291,7 @@ async function startServer() {
     const post = req.body;
     if (post && post.id) {
       db.masooraItems.unshift(post);
+      db.updatedAt = Date.now();
       writeDb(db);
     }
     res.json({ ok: true });
@@ -343,6 +348,7 @@ async function startServer() {
   app.post('/api/admin/sync', (req, res) => {
     const db = readDb();
     const body = req.body || {};
+    db.updatedAt = Number(body.updatedAt) || Date.now();
     if (body.settings) db.settings = body.settings;
     if (Array.isArray(body.programmes)) db.programmes = body.programmes;
     if (Array.isArray(body.books)) db.books = body.books;
@@ -358,9 +364,12 @@ async function startServer() {
     if (Array.isArray(body.financeEntries)) db.financeEntries = body.financeEntries;
     if (Array.isArray(body.staffAccounts)) db.staffAccounts = body.staffAccounts;
     if (Array.isArray(body.auditLogs)) db.auditLogs = body.auditLogs;
+    if (body.translationsState && typeof body.translationsState === 'object') {
+      db.translationsState = body.translationsState;
+    }
 
     writeDb(db);
-    res.json({ ok: true, syncedAt: new Date().toISOString() });
+    res.json({ ok: true, updatedAt: db.updatedAt, syncedAt: new Date().toISOString() });
   });
 
   // 11. Super Admin Staff Account Provisioning / Password Reset / Deletion
@@ -383,6 +392,7 @@ async function startServer() {
       } else {
         db.staffAccounts.push(record);
       }
+      db.updatedAt = Date.now();
       writeDb(db);
       res.json({ ok: true, staffAccounts: db.staffAccounts });
       return;
@@ -394,6 +404,7 @@ async function startServer() {
         db.staffAccounts = db.staffAccounts.filter(
           (s) => s.email.toLowerCase() !== targetEmail
         );
+        db.updatedAt = Date.now();
         writeDb(db);
       }
       res.json({ ok: true, staffAccounts: db.staffAccounts });
