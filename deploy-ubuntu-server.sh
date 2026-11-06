@@ -472,7 +472,13 @@ if [ -d "/home/ubuntu/college/resources/views" ]; then
 fi
 
 echo "=== [4/5] Clearing Caches & Restarting Web Services ==="
+chown -R ubuntu:ubuntu /home/ubuntu/.ssh 2>/dev/null || true
+chmod 700 /home/ubuntu/.ssh 2>/dev/null || true
+chmod 600 /home/ubuntu/.ssh/id_* 2>/dev/null || true
+
 if [ -f "/home/ubuntu/college/artisan" ]; then
+  chown -R www-data:www-data /home/ubuntu/college/storage /home/ubuntu/college/bootstrap/cache 2>/dev/null || true
+  chmod -R 775 /home/ubuntu/college/storage /home/ubuntu/college/bootstrap/cache 2>/dev/null || true
   rm -f /home/ubuntu/college/bootstrap/cache/routes*.php /home/ubuntu/college/bootstrap/cache/config.php 2>/dev/null || true
   rm -rf /home/ubuntu/college/storage/framework/views/*.php 2>/dev/null || true
   php /home/ubuntu/college/artisan optimize:clear || true
