@@ -1,4 +1,5 @@
 {
+  "updatedAt": 1793976261200,
   "settings": {
     "collegeName": {
       "en": "Sirajiyya Arabic College",
@@ -20,6 +21,12 @@
       "ar": "مفتوح دائماً"
     },
     "intakeOpen": true,
+    "intakeYear": "2026 / 2027",
+    "intakeTargetNote": {
+      "en": "Hifl (Hifz) & Kitab (Shareeah)",
+      "ta": "ஹிப்ழ் (Hifl) & கிதாப் (Shareeah)",
+      "ar": "قسم الحفظ (Hifl) وقسم الكتاب (Shareeah)"
+    },
     "intakeOpenDate": "2026-10-15",
     "intakeCloseDate": "2027-01-31",
     "intakeBannerText": {

@@ -12,15 +12,21 @@ import {
   PlusCircle,
   TrendingUp,
   TrendingDown,
-  Wallet
+  Wallet,
+  FileText,
+  Maximize2,
+  Minimize2,
+  X
 } from 'lucide-react';
 import {
   canRolePerformAction,
+  validateUploadedFileSafety,
   type LanguageCode,
   type ProgrammeCode,
   type ApplicationStatus,
   type StaffRole,
   type AdmissionApplication,
+  type UploadedDocumentMeta,
   type StudentRecord,
   type PaymentTransaction,
   type InvoiceRecord
@@ -201,7 +207,103 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
   const [interviewDateInput, setInterviewDateInput] = useState('2026-11-18');
   const [interviewTimeInput, setInterviewTimeInput] = useState('09:30 AM');
   const [viewingPrivateDoc, setViewingPrivateDoc] = useState<string | null>(null);
+  const [viewingDocObject, setViewingDocObject] = useState<{
+    doc: UploadedDocumentMeta;
+    studentName: string;
+    studentRef: string;
+  } | null>(null);
+  const [docViewerFullScreen, setDocViewerFullScreen] = useState<boolean>(true);
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(null);
+
+  const getStudentDocuments = (st: StudentRecord): UploadedDocumentMeta[] => {
+    const directDocs = Array.isArray(st.documents) ? st.documents : [];
+    const matchedApp = applications.find(
+      (a) =>
+        a.createdStudentId === st.studentId ||
+        a.fullName.trim().toLowerCase() === st.fullName.trim().toLowerCase()
+    );
+    const appDocs = Array.isArray(matchedApp?.documents) ? matchedApp!.documents : [];
+    const merged: UploadedDocumentMeta[] = [...directDocs];
+    for (const d of appDocs) {
+      if (!merged.some((m) => m.id === d.id || m.originalName === d.originalName)) {
+        merged.push(d);
+      }
+    }
+    return merged;
+  };
+
+  const handleDownloadStudentDoc = (doc: UploadedDocumentMeta, studentName: string) => {
+    if (doc.fileDataUrl) {
+      const a = document.createElement('a');
+      a.href = doc.fileDataUrl;
+      a.download = doc.originalName || `${doc.category.replace(/[^a-z0-9]/gi, '_')}.pdf`;
+      a.click();
+      triggerToast(`Downloaded ${doc.originalName}`);
+      return;
+    }
+    const summary = `SIRAJIYYA ARABIC COLLEGE (MRCA/13/1/AC/135)\nSTUDENT DOCUMENT RECORD\n\nStudent / Applicant: ${studentName}\nCategory: ${doc.category}\nOriginal File Name: ${doc.originalName}\nStored Reference: ${doc.storedPrivateName}\nMIME Type: ${doc.mimeType}\nSize: ${(doc.sizeBytes / 1024).toFixed(1)} KB\n`;
+    const blob = new Blob([summary], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${doc.originalName || 'student-document'}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+    triggerToast(`Downloaded record for ${doc.originalName}`);
+  };
+
+  const formatDocCategory = (cat: string) => {
+    if (cat === 'nic_postal_id') return 'NIC / Postal ID';
+    if (cat === 'educational_certificate') return 'Educational Certificate';
+    if (cat === 'other_document') return 'Other Document';
+    return cat;
+  };
+
+  const handleStaffAttachDocToStudent = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    category: UploadedDocumentMeta['category'],
+    student: StudentRecord
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validation = validateUploadedFileSafety({
+      originalName: file.name,
+      mimeType: file.type || 'application/pdf',
+      sizeBytes: file.size
+    });
+    if (!validation.valid || !validation.sanitizedPrivateFilename) {
+      triggerToast(validation.error || 'Invalid document file.');
+      return;
+    }
+    const sanitizedPrivateName = validation.sanitizedPrivateFilename;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : undefined;
+      const metaWithFile: UploadedDocumentMeta = {
+        id: `doc-${Date.now()}`,
+        originalName: file.name,
+        storedPrivateName: sanitizedPrivateName,
+        mimeType: file.type || 'application/pdf',
+        sizeBytes: file.size,
+        category,
+        uploadedAt: new Date().toISOString(),
+        fileDataUrl: dataUrl
+      };
+      const existingDocs = getStudentDocuments(student).filter((d) => d.category !== category);
+      const updatedStudent: StudentRecord = {
+        ...student,
+        documents: [...existingDocs, metaWithFile]
+      };
+      onSaveStudent(updatedStudent);
+      setEditingStudent(updatedStudent);
+      logAdminAction(
+        'Attached Student Document',
+        `${student.studentId} (${formatDocCategory(category)}: ${file.name})`
+      );
+      triggerToast(`Attached ${formatDocCategory(category)} (${file.name}) to ${student.fullName} ✓`);
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Student Management State (Add / Edit / Search / Filter)
   const [studentSearch, setStudentSearch] = useState('');
@@ -847,6 +949,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                         <th className="py-3 px-3">Section</th>
                         <th className="py-3 px-3">Age</th>
                         <th className="py-3 px-3">Status</th>
+                        <th className="py-3 px-3">Documents</th>
                         <th className="py-3 px-3">Student ID</th>
                         <th className="py-3 px-3">Action</th>
                       </tr>
@@ -863,6 +966,33 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                           <td className="py-3 px-3 font-extrabold text-emerald-800 dark:text-emerald-400">
                             {app.status}
                           </td>
+                          <td className="py-3 px-3">
+                            {app.documents && app.documents.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {app.documents.map((doc) => (
+                                  <button
+                                    key={doc.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setDocViewerFullScreen(true);
+                                      setViewingDocObject({
+                                        doc,
+                                        studentName: app.fullName,
+                                        studentRef: app.referenceNumber
+                                      });
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-[#F7F5EF] hover:bg-[#123C32] hover:text-[#F7F5EF] text-[#123C32] border border-[#123C32]/25 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors"
+                                    title={`View ${doc.category}: ${doc.originalName}`}
+                                  >
+                                    <Eye className="w-3 h-3 text-[#B8A16A]" />
+                                    <span>{doc.category}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-black/45">No files</span>
+                            )}
+                          </td>
                           <td className="py-3 px-3 font-mono">
                             {app.createdStudentId || '—'}
                           </td>
@@ -870,9 +1000,9 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             <button
                               type="button"
                               onClick={() => setSelectedApp(app)}
-                              className="px-3 py-1.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
+                              className="px-3 py-1.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold cursor-pointer"
                             >
-                              Manage Workflow
+                              Manage & View Docs
                             </button>
                           </td>
                         </tr>
@@ -897,7 +1027,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     <button
                       type="button"
                       onClick={() => setSelectedApp(null)}
-                      className="px-3 py-1 rounded-lg border border-black/20 font-extrabold"
+                      className="px-3 py-1 rounded-lg border border-black/20 font-extrabold cursor-pointer"
                     >
                       Close
                     </button>
@@ -912,32 +1042,90 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     <div><strong>Phone / WhatsApp:</strong> {selectedApp.telephone} / {selectedApp.whatsapp}</div>
                   </div>
 
-                  <div className="space-y-2">
-                    <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
-                      Uploaded Documents:
+                  <div className="space-y-3 p-4 rounded-2xl bg-white dark:bg-[#152E26] border border-[#123C32]/20">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] flex items-center gap-1.5">
+                        <FileText className="w-4 h-4 text-[#B8A16A]" />
+                        <span>Applicant Uploaded Documents ({selectedApp.documents.length})</span>
+                      </div>
+                      <span className="text-[11px] font-bold text-[#171917]/65 dark:text-white/65">
+                        Click "View Full Screen" to inspect or "Download" to save
+                      </span>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedApp.documents.map((doc) => (
-                        <button
-                          key={doc.id}
-                          type="button"
-                          onClick={() => {
-                            if (!canRolePerformAction(activeRole, 'private_files')) {
-                              triggerToast('Access Denied: Your role cannot access private student documents.');
-                              return;
-                            }
-                            logAdminAction('Viewed Private Document', doc.storedPrivateName);
-                            setViewingPrivateDoc(
-                              `Verified Document: ${doc.originalName} (${doc.mimeType}, ${(doc.sizeBytes / 1024).toFixed(1)} KB)`
-                            );
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-white dark:bg-[#152E26] border border-[#123C32]/25 font-mono flex items-center gap-1.5"
-                        >
-                          <Eye className="w-3.5 h-3.5 text-[#B8A16A]" />
-                          <span>{doc.category}: {doc.originalName}</span>
-                        </button>
-                      ))}
-                    </div>
+
+                    {selectedApp.documents.length === 0 ? (
+                      <div className="p-3 rounded-xl bg-[#F7F5EF] text-black/60 font-bold">
+                        No documents uploaded with this application yet.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {selectedApp.documents.map((doc) => (
+                          <div
+                            key={doc.id}
+                            className="p-3.5 rounded-xl bg-[#F7F5EF] dark:bg-black/25 border border-[#B8A16A]/50 flex flex-col justify-between gap-3"
+                          >
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="px-2 py-0.5 rounded-md bg-[#123C32] text-[#B8A16A] font-extrabold text-[10px] uppercase">
+                                  {doc.category}
+                                </span>
+                                <span className="font-mono text-[10px] text-black/60 dark:text-white/60">
+                                  {(doc.sizeBytes / 1024).toFixed(1)} KB
+                                </span>
+                              </div>
+                              <div className="font-mono font-extrabold text-xs text-[#123C32] dark:text-[#F7F5EF] truncate">
+                                {doc.originalName}
+                              </div>
+                              {doc.fileDataUrl && doc.fileDataUrl.startsWith('data:image/') && (
+                                <img
+                                  src={doc.fileDataUrl}
+                                  alt={doc.originalName}
+                                  onClick={() => {
+                                    setDocViewerFullScreen(true);
+                                    setViewingDocObject({
+                                      doc,
+                                      studentName: selectedApp.fullName,
+                                      studentRef: selectedApp.referenceNumber
+                                    });
+                                  }}
+                                  className="w-full h-28 object-cover rounded-lg border border-black/15 cursor-pointer hover:opacity-90"
+                                />
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  logAdminAction('Viewed Private Document', doc.storedPrivateName);
+                                  setViewingPrivateDoc(
+                                    `Verified Document: ${doc.originalName} (${doc.mimeType}, ${(doc.sizeBytes / 1024).toFixed(1)} KB)`
+                                  );
+                                  setDocViewerFullScreen(true);
+                                  setViewingDocObject({
+                                    doc,
+                                    studentName: selectedApp.fullName,
+                                    studentRef: selectedApp.referenceNumber
+                                  });
+                                }}
+                                className="flex-1 px-3 py-1.5 rounded-lg bg-[#123C32] text-[#F7F5EF] hover:bg-[#1B4D3E] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5 text-[#B8A16A]" />
+                                <span>View Full Screen</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadStudentDoc(doc, selectedApp.fullName)}
+                                className="px-2.5 py-1.5 rounded-lg border border-[#123C32]/30 text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32]/10 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
+                                title="Download Document"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {viewingPrivateDoc && (
                       <div className="p-3 rounded-xl bg-emerald-50 text-emerald-900 font-mono text-[11px]">
                         {viewingPrivateDoc}
@@ -1332,48 +1520,80 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                         <th className="py-2.5 px-3">Guardian & Phone</th>
                         <th className="py-2.5 px-3">Monthly Fee</th>
                         <th className="py-2.5 px-3">Arrears Due</th>
-                        <th className="py-2.5 px-3">Advance</th>
+                        <th className="py-2.5 px-3">Documents</th>
                         <th className="py-2.5 px-3">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-black/10 font-bold">
-                      {filteredStudents.map((st) => (
-                        <tr key={st.studentId}>
-                          <td className="py-2.5 px-3 font-mono font-extrabold text-[#123C32]">{st.studentId}</td>
-                          <td className="py-2.5 px-3 font-extrabold">{st.fullName}</td>
-                          <td className="py-2.5 px-3 font-mono">{st.nicOrPostalId}</td>
-                          <td className="py-2.5 px-3">{st.programme}</td>
-                          <td className="py-2.5 px-3">
-                            <div>{st.guardianName}</div>
-                            <div className="font-mono text-[11px] text-black/65">{st.telephone}</div>
-                          </td>
-                          <td className="py-2.5 px-3 font-mono">LKR {st.monthlyFeeLkr.toLocaleString()}</td>
-                          <td className="py-2.5 px-3 font-mono font-extrabold text-amber-800">
-                            LKR {st.outstandingBalanceLkr.toLocaleString()}
-                          </td>
-                          <td className="py-2.5 px-3 font-mono font-extrabold text-emerald-800">
-                            LKR {st.advanceCreditLkr.toLocaleString()}
-                          </td>
-                          <td className="py-2.5 px-3 flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setEditingStudent({ ...st })}
-                              className="px-2.5 py-1.5 rounded-lg bg-[#123C32] text-[#F7F5EF] font-extrabold flex items-center gap-1"
-                            >
-                              <Edit3 className="w-3 h-3" />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeleteStudent(st.studentId)}
-                              className="p-1.5 rounded-lg text-red-700 hover:bg-red-50"
-                              title="Remove Student"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {filteredStudents.map((st) => {
+                        const stDocs = getStudentDocuments(st);
+                        return (
+                          <tr key={st.studentId}>
+                            <td className="py-2.5 px-3 font-mono font-extrabold text-[#123C32]">{st.studentId}</td>
+                            <td className="py-2.5 px-3 font-extrabold">{st.fullName}</td>
+                            <td className="py-2.5 px-3 font-mono">{st.nicOrPostalId}</td>
+                            <td className="py-2.5 px-3">{st.programme}</td>
+                            <td className="py-2.5 px-3">
+                              <div>{st.guardianName}</div>
+                              <div className="font-mono text-[11px] text-black/65">{st.telephone}</div>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono">LKR {st.monthlyFeeLkr.toLocaleString()}</td>
+                            <td className="py-2.5 px-3 font-mono font-extrabold text-amber-800">
+                              LKR {st.outstandingBalanceLkr.toLocaleString()}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {stDocs.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {stDocs.map((doc) => (
+                                    <button
+                                      key={doc.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setDocViewerFullScreen(true);
+                                        setViewingDocObject({
+                                          doc,
+                                          studentName: st.fullName,
+                                          studentRef: st.studentId
+                                        });
+                                      }}
+                                      className="px-2 py-1 rounded-lg bg-[#F7F5EF] hover:bg-[#123C32] hover:text-[#F7F5EF] text-[#123C32] border border-[#123C32]/25 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Eye className="w-3 h-3 text-[#B8A16A]" />
+                                      <span>{doc.category}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingStudent({ ...st })}
+                                  className="text-[11px] font-bold text-[#123C32] underline cursor-pointer"
+                                >
+                                  + Attach Docs
+                                </button>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingStudent({ ...st })}
+                                className="px-2.5 py-1.5 rounded-lg bg-[#123C32] text-[#F7F5EF] font-extrabold flex items-center gap-1 cursor-pointer"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                <span>Edit / Docs</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteStudent(st.studentId)}
+                                className="p-1.5 rounded-lg text-red-700 hover:bg-red-50 cursor-pointer"
+                                title="Remove Student"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1526,6 +1746,115 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     </div>
                   </div>
 
+                  {/* Student Uploaded Documents & Staff Attachment Section */}
+                  <div className="p-4 rounded-2xl bg-white dark:bg-[#152E26] border border-[#123C32]/20 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] flex items-center gap-1.5">
+                        <FileText className="w-4 h-4 text-[#B8A16A]" />
+                        <span>
+                          Student Documents (NIC / Postal ID, Educational Certificates & Files)
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-bold text-black/60 dark:text-white/60">
+                        Accessible for Full-Screen Viewing & Download
+                      </span>
+                    </div>
+
+                    {(() => {
+                      const docs = getStudentDocuments(editingStudent);
+                      return docs.length === 0 ? (
+                        <div className="p-3 rounded-xl bg-[#F7F5EF] text-black/60 font-bold">
+                          No documents attached to this student yet. Use the upload boxes below to attach NIC, Educational Certificate, or Other Document.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          {docs.map((doc) => (
+                            <div
+                              key={doc.id}
+                              className="p-3 rounded-xl bg-[#F7F5EF] dark:bg-black/25 border border-[#B8A16A]/50 flex flex-col justify-between gap-2.5"
+                            >
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="px-2 py-0.5 rounded bg-[#123C32] text-[#B8A16A] text-[10px] font-extrabold">
+                                    {doc.category}
+                                  </span>
+                                  <span className="font-mono text-[10px] text-black/60">
+                                    {(doc.sizeBytes / 1024).toFixed(1)} KB
+                                  </span>
+                                </div>
+                                <div className="font-mono font-extrabold text-xs text-[#123C32] dark:text-[#F7F5EF] truncate">
+                                  {doc.originalName}
+                                </div>
+                                {doc.fileDataUrl && doc.fileDataUrl.startsWith('data:image/') && (
+                                  <img
+                                    src={doc.fileDataUrl}
+                                    alt={doc.originalName}
+                                    onClick={() => {
+                                      setDocViewerFullScreen(true);
+                                      setViewingDocObject({
+                                        doc,
+                                        studentName: editingStudent.fullName,
+                                        studentRef: editingStudent.studentId
+                                      });
+                                    }}
+                                    className="w-full h-24 object-cover rounded-lg border border-black/15 cursor-pointer"
+                                  />
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDocViewerFullScreen(true);
+                                    setViewingDocObject({
+                                      doc,
+                                      studentName: editingStudent.fullName,
+                                      studentRef: editingStudent.studentId
+                                    });
+                                  }}
+                                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#123C32] text-[#F7F5EF] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                                >
+                                  <Eye className="w-3.5 h-3.5 text-[#B8A16A]" />
+                                  <span>View Full Screen</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadStudentDoc(doc, editingStudent.fullName)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-[#123C32]/30 text-[#123C32] dark:text-[#F7F5EF] text-[11px] font-extrabold cursor-pointer"
+                                  title="Download"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-black/10">
+                      {(
+                        [
+                          'nic_postal_id',
+                          'educational_certificate',
+                          'other_document'
+                        ] as UploadedDocumentMeta['category'][]
+                      ).map((cat) => (
+                        <div key={cat} className="p-2.5 rounded-xl bg-[#F7F5EF] border border-black/15">
+                          <label className="block text-[11px] font-extrabold text-[#123C32] mb-1">
+                            Upload / Replace {formatDocCategory(cat)}
+                          </label>
+                          <input
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
+                            onChange={(e) => handleStaffAttachDocToStudent(e, cat, editingStudent)}
+                            className="text-[11px] font-bold w-full"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="flex justify-end gap-2 pt-2">
                     <button
                       type="button"
@@ -1533,7 +1862,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                         onSaveStudent(editingStudent);
                         setEditingStudent(null);
                       }}
-                      className="px-5 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
+                      className="px-5 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold cursor-pointer"
                     >
                       Save Updated Student Record
                     </button>
@@ -3437,6 +3766,111 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
           language={currentLang}
           onClose={() => setSelectedInvoice(null)}
         />
+      )}
+
+      {/* Full-Screen Accessible Student Document Viewer Modal */}
+      {viewingDocObject && (
+        <div
+          className={`fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center overflow-hidden ${
+            docViewerFullScreen ? 'p-0' : 'p-4 sm:p-6'
+          }`}
+        >
+          <div
+            className={`bg-white dark:bg-[#152E26] border-2 border-[#B8A16A] shadow-2xl flex flex-col ${
+              docViewerFullScreen
+                ? 'w-screen h-screen rounded-none p-4 sm:p-6 space-y-3'
+                : 'max-w-4xl w-full max-h-[90vh] rounded-3xl p-6 space-y-4'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/15 pb-3 shrink-0">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#123C32] text-[#B8A16A] font-extrabold text-xs">
+                    {viewingDocObject.doc.category}
+                  </span>
+                  <span className="font-mono text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A]">
+                    {viewingDocObject.studentRef} — {viewingDocObject.studentName}
+                  </span>
+                </div>
+                <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                  {viewingDocObject.doc.originalName} ({(viewingDocObject.doc.sizeBytes / 1024).toFixed(1)} KB)
+                </h3>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDocViewerFullScreen((p) => !p)}
+                  className="px-3 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                >
+                  {docViewerFullScreen ? (
+                    <>
+                      <Minimize2 className="w-3.5 h-3.5 text-[#B8A16A]" />
+                      <span>Windowed View</span>
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="w-3.5 h-3.5 text-[#B8A16A]" />
+                      <span>Full Screen</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleDownloadStudentDoc(viewingDocObject.doc, viewingDocObject.studentName)
+                  }
+                  className="px-3.5 py-2 rounded-xl bg-[#B8A16A] text-[#123C32] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download Document</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingDocObject(null)}
+                  className="p-2 rounded-xl bg-[#F7F5EF] hover:bg-black/10 text-[#123C32] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto bg-[#F7F5EF] dark:bg-black/30 rounded-2xl border border-black/15 p-4 flex items-center justify-center">
+              {viewingDocObject.doc.fileDataUrl ? (
+                viewingDocObject.doc.fileDataUrl.startsWith('data:image/') ? (
+                  <img
+                    src={viewingDocObject.doc.fileDataUrl}
+                    alt={viewingDocObject.doc.originalName}
+                    className="max-w-full max-h-full object-contain rounded-xl shadow-md"
+                  />
+                ) : (
+                  <iframe
+                    title={viewingDocObject.doc.originalName}
+                    src={viewingDocObject.doc.fileDataUrl}
+                    className="w-full h-full min-h-[70vh] rounded-xl border-0 bg-white"
+                  />
+                )
+              ) : (
+                <div className="max-w-lg w-full p-6 rounded-2xl bg-white dark:bg-[#152E26] border-2 border-[#B8A16A] space-y-3 text-xs font-bold">
+                  <div className="text-sm font-extrabold text-[#123C32] dark:text-[#B8A16A]">
+                    Verified Student Document Record
+                  </div>
+                  <div className="space-y-1.5 font-mono">
+                    <div><strong>Student / Applicant:</strong> {viewingDocObject.studentName} ({viewingDocObject.studentRef})</div>
+                    <div><strong>Document Category:</strong> {viewingDocObject.doc.category}</div>
+                    <div><strong>Original Filename:</strong> {viewingDocObject.doc.originalName}</div>
+                    <div><strong>MIME Type:</strong> {viewingDocObject.doc.mimeType}</div>
+                    <div><strong>File Size:</strong> {(viewingDocObject.doc.sizeBytes / 1024).toFixed(1)} KB</div>
+                    <div><strong>Private Vault ID:</strong> {viewingDocObject.doc.storedPrivateName}</div>
+                  </div>
+                  <p className="text-black/70 dark:text-white/70">
+                    This document metadata was verified at submission. Any newly uploaded JPG/PNG/PDF documents include full inline visual preview here.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

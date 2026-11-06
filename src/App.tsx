@@ -290,6 +290,7 @@ export default function App() {
   const updatedAtRef = useRef<number>(Number(initialPortal.updatedAt) || 0);
   const isFirstRenderRef = useRef<boolean>(true);
   const isApplyingRemoteRef = useRef<boolean>(false);
+  const hasHydratedFromServerRef = useRef<boolean>(false);
 
   // Merge translations so newly added keys in UI_TRANSLATIONS are always present
   const t = useMemo(() => {
@@ -399,36 +400,64 @@ export default function App() {
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      Accept: 'application/json'
+      Accept: 'application/json',
+      'Cache-Control': 'no-cache'
     };
     if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
-    fetch('/api/admin/sync', {
+    fetch(`/api/admin/sync?_t=${Date.now()}`, {
       method: 'POST',
       headers,
+      cache: 'no-store',
       body: JSON.stringify(fullPayload)
-    }).catch(() => {});
+    })
+      .then((res) => {
+        if (!res.ok && res.status === 413) {
+          // Fallback if proxy rejected oversized PDF payload: still save book metadata, cover & online content
+          const fallbackPayload = {
+            ...fullPayload,
+            books: books.map((b) => ({
+              ...b,
+              pdfDataUrl:
+                b.pdfDataUrl && b.pdfDataUrl.length > 2000000 ? undefined : b.pdfDataUrl
+            }))
+          };
+          return fetch(`/api/admin/sync?_t=${Date.now()}`, {
+            method: 'POST',
+            headers,
+            cache: 'no-store',
+            body: JSON.stringify(fallbackPayload)
+          });
+        }
+        return res;
+      })
+      .catch(() => {});
   };
 
-  // Apply server snapshot only when server state is newer or local state is uninitialized
+  // Apply server snapshot when server state is newer or local state is uninitialized
   const applyServerSnapshotIfNewer = (data: Record<string, any>) => {
-    if (!data || typeof data !== 'object') return;
+    if (!data || typeof data !== 'object') {
+      hasHydratedFromServerRef.current = true;
+      return;
+    }
     const remoteUpdatedAt = Number(data.updatedAt) || 0;
     const localUpdatedAt = updatedAtRef.current;
 
-    // If local browser has newer saved changes than server, push local changes to server instead of overwriting!
+    const serverHasData =
+      remoteUpdatedAt > 0 ||
+      (data.settings && Object.keys(data.settings).length > 0) ||
+      (Array.isArray(data.books) && data.books.length > 0) ||
+      (Array.isArray(data.students) && data.students.length > 0) ||
+      (Array.isArray(data.applications) && data.applications.length > 0);
+
+    // If local browser has newer saved changes than server, push local changes to server
     if (localUpdatedAt > 0 && remoteUpdatedAt < localUpdatedAt) {
+      hasHydratedFromServerRef.current = true;
       syncStateToServerAndStorage(localUpdatedAt);
       return;
     }
 
-    // If server has never been synced yet (remoteUpdatedAt === 0) and we already have local data, keep local
-    const serverHasData =
-      remoteUpdatedAt > 0 ||
-      (data.settings && Object.keys(data.settings).length > 0) ||
-      (Array.isArray(data.students) && data.students.length > 0) ||
-      (Array.isArray(data.applications) && data.applications.length > 0);
-
     if (!serverHasData && localUpdatedAt > 0) {
+      hasHydratedFromServerRef.current = true;
       return;
     }
 
@@ -464,18 +493,16 @@ export default function App() {
     if (Array.isArray(data.programmes) && data.programmes.length > 0) {
       setProgrammes(data.programmes);
     }
-    if (Array.isArray(data.books)) {
-      if (remoteUpdatedAt > 0 || data.books.length > 0) {
-        setBooks(
-          data.books.map((book: LibraryBook) => {
-            if (book.coverImageUrl) return book;
-            const seedMatch = INITIAL_BOOKS.find((b) => b.id === book.id);
-            return seedMatch?.coverImageUrl
-              ? { ...book, coverImageUrl: seedMatch.coverImageUrl }
-              : book;
-          })
-        );
-      }
+    if (Array.isArray(data.books) && (remoteUpdatedAt > 0 || data.books.length > 0)) {
+      setBooks(
+        data.books.map((book: LibraryBook) => {
+          if (book.coverImageUrl) return book;
+          const seedMatch = INITIAL_BOOKS.find((b) => b.id === book.id);
+          return seedMatch?.coverImageUrl
+            ? { ...book, coverImageUrl: seedMatch.coverImageUrl }
+            : book;
+        })
+      );
     }
     if (Array.isArray(data.masooraItems) && (remoteUpdatedAt > 0 || data.masooraItems.length > 0)) {
       setMasooraItems(data.masooraItems);
@@ -508,31 +535,47 @@ export default function App() {
       setAuditLogs(data.auditLogs);
     }
     if (data.translationsState && typeof data.translationsState === 'object') {
-      setTranslationsState((prev: Record<LanguageCode, Record<string, string>>) => ({ ...prev, ...data.translationsState }));
+      setTranslationsState((prev: Record<LanguageCode, Record<string, string>>) => ({
+        ...prev,
+        ...data.translationsState
+      }));
     }
 
     setTimeout(() => {
       isApplyingRemoteRef.current = false;
-    }, 50);
+      hasHydratedFromServerRef.current = true;
+    }, 120);
   };
 
-  // 1. Fetch & Hydrate Server Database State on Mount
+  // 1. Fetch & Hydrate Server Database State on Mount and Tab Navigation
   useEffect(() => {
-    fetch('/api/public/bootstrap', { headers: { Accept: 'application/json' } })
+    fetch(`/api/public/bootstrap?_t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' }
+    })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data) applyServerSnapshotIfNewer(data);
+        if (data) {
+          applyServerSnapshotIfNewer(data);
+        } else {
+          hasHydratedFromServerRef.current = true;
+        }
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {
+        hasHydratedFromServerRef.current = true;
+      });
+  }, [activeTab]);
 
   // 2. Fetch full admin records from /api/admin/state when authenticated
   useEffect(() => {
     if (!isStaffLoggedIn) return;
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Cache-Control': 'no-cache'
+    };
     if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
 
-    fetch('/api/admin/state', { headers })
+    fetch(`/api/admin/state?_t=${Date.now()}`, { cache: 'no-store', headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data) applyServerSnapshotIfNewer(data);
@@ -546,7 +589,7 @@ export default function App() {
       isFirstRenderRef.current = false;
       return;
     }
-    if (isApplyingRemoteRef.current) {
+    if (isApplyingRemoteRef.current || !hasHydratedFromServerRef.current) {
       return;
     }
     const nowTs = Date.now();
@@ -565,7 +608,6 @@ export default function App() {
     invoices,
     financeEntries,
     staffAccounts,
-    auditLogs,
     translationsState
   ]);
 

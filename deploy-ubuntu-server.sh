@@ -6,7 +6,325 @@ OLD_SERVED_HTML=$(curl -skL http://127.0.0.1 -H "Host: sirajiyya-ac.lk" 2>/dev/n
 OLD_SERVED_JS=$(echo "$OLD_SERVED_HTML" | grep -oE 'index-[A-Za-z0-9_-]+\.js' | head -n 1 || true)
 OLD_SERVED_CSS=$(echo "$OLD_SERVED_HTML" | grep -oE 'index-[A-Za-z0-9_-]+\.css' | head -n 1 || true)
 
-echo "=== [1/5] Updating Laravel PostgreSQL API & Web Routes (/home/ubuntu/college) ==="
+echo "=== [1/5] Configuring Shared Server Database Store & Laravel/PHP API ==="
+mkdir -p /var/lib/sirajiyya
+chmod 777 /var/lib/sirajiyya
+if [ ! -f /var/lib/sirajiyya/portal_db.json ]; then
+  echo '{"updatedAt":0}' > /var/lib/sirajiyya/portal_db.json
+fi
+chmod 666 /var/lib/sirajiyya/portal_db.json
+
+# If existing Laravel fallback JSON exists, migrate it into /var/lib/sirajiyya/portal_db.json if portal_db.json is empty
+if [ -f "/home/ubuntu/college/storage/app/sirajiyya_kv_fallback.json" ]; then
+  CURRENT_SIZE=$(wc -c < /var/lib/sirajiyya/portal_db.json || echo 0)
+  if [ "$CURRENT_SIZE" -lt 30 ]; then
+    cp -f /home/ubuntu/college/storage/app/sirajiyya_kv_fallback.json /var/lib/sirajiyya/portal_db.json
+    chmod 666 /var/lib/sirajiyya/portal_db.json
+  fi
+fi
+
+# Create standalone PHP API & SPA router (/var/lib/sirajiyya/router.php) so ANY Nginx root works with /api/*
+cat << 'ROUTERPHP' > /var/lib/sirajiyya/router.php
+<?php
+$uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+
+if (strpos($uri, '/api/') === 0 || $uri === '/api') {
+    header('Content-Type: application/json; charset=UTF-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+
+    $dbFile = '/var/lib/sirajiyya/portal_db.json';
+    $readStore = function () use ($dbFile): array {
+        if (file_exists($dbFile)) {
+            $raw = @file_get_contents($dbFile);
+            $parsed = json_decode($raw ?: '{}', true);
+            if (is_array($parsed)) return $parsed;
+        }
+        return [];
+    };
+
+    $writeStore = function (array $store) use ($dbFile): void {
+        @file_put_contents($dbFile, json_encode($store, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), LOCK_EX);
+        @chmod($dbFile, 0666);
+        if (is_dir('/home/ubuntu/college/storage/app')) {
+            @file_put_contents('/home/ubuntu/college/storage/app/sirajiyya_kv_fallback.json', json_encode($store, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        }
+    };
+
+    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    $rawBody = file_get_contents('php://input');
+    $body = json_decode($rawBody ?: '{}', true);
+    if (!is_array($body)) $body = [];
+
+    if ($uri === '/api/health') {
+        $store = $readStore();
+        echo json_encode([
+            'ok' => true,
+            'institution' => 'Sirajiyya Arabic College (MRCA/13/1/AC/135)',
+            'email' => $store['settings']['email'] ?? 'info@sirajiyya-ac.lk',
+            'updatedAt' => (int) ($store['updatedAt'] ?? 0),
+            'counts' => [
+                'books' => isset($store['books']) && is_array($store['books']) ? count($store['books']) : 0,
+                'applications' => isset($store['applications']) && is_array($store['applications']) ? count($store['applications']) : 0,
+                'students' => isset($store['students']) && is_array($store['students']) ? count($store['students']) : 0,
+            ],
+            'timestamp' => gmdate('c'),
+        ]);
+        exit;
+    }
+
+    if ($uri === '/api/public/bootstrap' || $uri === '/api/admin/state') {
+        $store = $readStore();
+        $settings = $store['settings'] ?? null;
+        if (is_array($settings) && (($settings['email'] ?? '') === 'sirajiyya2002@gmail.com' || empty($settings['email']))) {
+            $settings['email'] = 'info@sirajiyya-ac.lk';
+        }
+        echo json_encode([
+            'updatedAt'         => (int) ($store['updatedAt'] ?? 0),
+            'settings'          => $settings,
+            'programmes'        => $store['programmes'] ?? [],
+            'books'             => $store['books'] ?? [],
+            'masooraItems'      => $store['masooraItems'] ?? [],
+            'news'              => $store['news'] ?? [],
+            'applications'      => $store['applications'] ?? [],
+            'appNicMap'         => $store['appNicMap'] ?? new stdClass(),
+            'students'          => $store['students'] ?? [],
+            'transactions'      => $store['transactions'] ?? [],
+            'invoices'          => $store['invoices'] ?? [],
+            'financeEntries'    => $store['financeEntries'] ?? [],
+            'staffAccounts'     => $store['staffAccounts'] ?? [],
+            'auditLogs'         => $store['auditLogs'] ?? [],
+            'translationsState' => $store['translationsState'] ?? null,
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($uri === '/api/admin/sync' && $method === 'POST') {
+        $store = $readStore();
+        $keys = [
+            'settings', 'programmes', 'books', 'masooraItems', 'news',
+            'applications', 'students', 'transactions', 'invoices',
+            'financeEntries', 'staffAccounts', 'auditLogs', 'translationsState'
+        ];
+        foreach ($keys as $k) {
+            if (array_key_exists($k, $body)) {
+                $store[$k] = $body[$k];
+            }
+        }
+        if (isset($body['appNicMap']) && is_array($body['appNicMap'])) {
+            $existingMap = isset($store['appNicMap']) && is_array($store['appNicMap']) ? $store['appNicMap'] : [];
+            $store['appNicMap'] = array_merge($existingMap, $body['appNicMap']);
+        }
+        $newUpdatedAt = isset($body['updatedAt']) && (int)$body['updatedAt'] > 0
+            ? (int)$body['updatedAt']
+            : (int) round(microtime(true) * 1000);
+        $store['updatedAt'] = $newUpdatedAt;
+        $writeStore($store);
+        echo json_encode(['ok' => true, 'updatedAt' => $newUpdatedAt, 'syncedAt' => gmdate('c')]);
+        exit;
+    }
+
+    if ($uri === '/api/public/admissions' && $method === 'POST') {
+        $store = $readStore();
+        $application = $body['application'] ?? null;
+        $nicNumber = $body['nicNumber'] ?? null;
+        if (!$application || empty($application['id'])) {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'error' => 'Invalid application payload.']);
+            exit;
+        }
+        $apps = isset($store['applications']) && is_array($store['applications']) ? $store['applications'] : [];
+        $apps = array_values(array_filter($apps, fn($a) => ($a['id'] ?? '') !== $application['id']));
+        array_unshift($apps, $application);
+        $store['applications'] = $apps;
+        if ($nicNumber) {
+            $nicMap = isset($store['appNicMap']) && is_array($store['appNicMap']) ? $store['appNicMap'] : [];
+            $nicMap[$application['id']] = (string) $nicNumber;
+            $store['appNicMap'] = $nicMap;
+        }
+        $store['updatedAt'] = (int) round(microtime(true) * 1000);
+        $writeStore($store);
+        echo json_encode(['ok' => true, 'referenceNumber' => $application['referenceNumber'] ?? '']);
+        exit;
+    }
+
+    if ($uri === '/api/public/admissions/lookup') {
+        $store = $readStore();
+        $ref = strtoupper(trim((string) ($_GET['ref'] ?? '')));
+        foreach (($store['applications'] ?? []) as $a) {
+            if (strtoupper($a['referenceNumber'] ?? '') === $ref) {
+                echo json_encode(['application' => $a]);
+                exit;
+            }
+        }
+        http_response_code(404);
+        echo json_encode(['application' => null]);
+        exit;
+    }
+
+    if ($uri === '/api/public/students/lookup') {
+        $store = $readStore();
+        $q = strtoupper(trim((string) ($_GET['q'] ?? '')));
+        foreach (($store['students'] ?? []) as $s) {
+            if (strtoupper($s['studentId'] ?? '') === $q || strtoupper($s['nicOrPostalId'] ?? '') === $q) {
+                echo json_encode(['student' => $s]);
+                exit;
+            }
+        }
+        http_response_code(404);
+        echo json_encode(['student' => null]);
+        exit;
+    }
+
+    if ($uri === '/api/public/fees/pay' && $method === 'POST') {
+        $store = $readStore();
+        $updatedStudent = $body['updatedStudent'] ?? null;
+        if ($updatedStudent && !empty($updatedStudent['studentId'])) {
+            $students = isset($store['students']) && is_array($store['students']) ? $store['students'] : [];
+            $found = false;
+            foreach ($students as $idx => $s) {
+                if (($s['studentId'] ?? '') === $updatedStudent['studentId']) {
+                    $students[$idx] = $updatedStudent;
+                    $found = true;
+                    break;
+                }
+            }
+            if (!$found) array_unshift($students, $updatedStudent);
+            $store['students'] = $students;
+        }
+        foreach (['transaction' => 'transactions', 'invoice' => 'invoices', 'financeEntry' => 'financeEntries'] as $inKey => $arrKey) {
+            if (!empty($body[$inKey])) {
+                $list = isset($store[$arrKey]) && is_array($store[$arrKey]) ? $store[$arrKey] : [];
+                array_unshift($list, $body[$inKey]);
+                $store[$arrKey] = $list;
+            }
+        }
+        $store['updatedAt'] = (int) round(microtime(true) * 1000);
+        $writeStore($store);
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if (($uri === '/api/public/santha' || $uri === '/api/public/donations') && $method === 'POST') {
+        $store = $readStore();
+        foreach (['transaction' => 'transactions', 'invoice' => 'invoices', 'financeEntry' => 'financeEntries'] as $inKey => $arrKey) {
+            if (!empty($body[$inKey])) {
+                $list = isset($store[$arrKey]) && is_array($store[$arrKey]) ? $store[$arrKey] : [];
+                array_unshift($list, $body[$inKey]);
+                $store[$arrKey] = $list;
+            }
+        }
+        $store['updatedAt'] = (int) round(microtime(true) * 1000);
+        $writeStore($store);
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($uri === '/api/public/masoora' && $method === 'POST') {
+        $store = $readStore();
+        if (!empty($body['id'])) {
+            $items = isset($store['masooraItems']) && is_array($store['masooraItems']) ? $store['masooraItems'] : [];
+            array_unshift($items, $body);
+            $store['masooraItems'] = $items;
+            $store['updatedAt'] = (int) round(microtime(true) * 1000);
+            $writeStore($store);
+        }
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($uri === '/api/auth/login' && $method === 'POST') {
+        $store = $readStore();
+        $email = strtolower(trim((string) ($body['email'] ?? '')));
+        $password = (string) ($body['password'] ?? '');
+        $superEmails = ['muhammathu.russan@gmail.com', 'sirajiyya2002@gmail.com', 'info@sirajiyya-ac.lk'];
+        $matchedStaff = null;
+        foreach (($store['staffAccounts'] ?? []) as $s) {
+            if (strtolower($s['email'] ?? '') === $email) {
+                $matchedStaff = $s;
+                break;
+            }
+        }
+        if ($matchedStaff && empty($matchedStaff['active'])) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Account is suspended.']);
+            exit;
+        }
+        if (
+            (in_array($email, $superEmails, true) && $password === 'Pointbreak@3845') ||
+            ($matchedStaff && !empty($matchedStaff['active']) && (($matchedStaff['password'] ?? '') === $password || (empty($matchedStaff['password']) && $password === 'Pointbreak@3845')))
+        ) {
+            $role = $matchedStaff['role'] ?? 'Super Admin';
+            echo json_encode(['ok' => true, 'token' => 'sac-token-' . base64_encode($email), 'role' => $role, 'email' => $email]);
+            exit;
+        }
+        http_response_code(401);
+        echo json_encode(['ok' => false, 'error' => 'Invalid staff email or password.']);
+        exit;
+    }
+
+    if ($uri === '/api/admin/staff' && $method === 'POST') {
+        $store = $readStore();
+        $action = $body['action'] ?? '';
+        $account = $body['account'] ?? null;
+        $email = strtolower(trim((string) ($body['email'] ?? '')));
+        $password = $body['password'] ?? null;
+        $staffAccounts = isset($store['staffAccounts']) && is_array($store['staffAccounts']) ? $store['staffAccounts'] : [];
+
+        if ($action === 'upsert' && is_array($account) && !empty($account['email'])) {
+            $targetEmail = strtolower(trim($account['email']));
+            $found = false;
+            foreach ($staffAccounts as $idx => $s) {
+                if (strtolower($s['email'] ?? '') === $targetEmail) {
+                    $account['email'] = $targetEmail;
+                    $account['password'] = $password ?: ($account['password'] ?? ($s['password'] ?? 'Pointbreak@3845'));
+                    $staffAccounts[$idx] = $account;
+                    $found = true;
+                    break;
+                }
+            }
+            if (!$found) {
+                $account['email'] = $targetEmail;
+                $account['password'] = $password ?: ($account['password'] ?? 'Pointbreak@3845');
+                $staffAccounts[] = $account;
+            }
+            $store['staffAccounts'] = array_values($staffAccounts);
+            $store['updatedAt'] = (int) round(microtime(true) * 1000);
+            $writeStore($store);
+            echo json_encode(['ok' => true, 'staffAccounts' => $store['staffAccounts']]);
+            exit;
+        }
+        if ($action === 'delete' && $email !== '') {
+            if ($email !== 'muhammathu.russan@gmail.com') {
+                $staffAccounts = array_values(array_filter($staffAccounts, fn($s) => strtolower($s['email'] ?? '') !== $email));
+                $store['staffAccounts'] = $staffAccounts;
+                $store['updatedAt'] = (int) round(microtime(true) * 1000);
+                $writeStore($store);
+            }
+            echo json_encode(['ok' => true, 'staffAccounts' => $staffAccounts]);
+            exit;
+        }
+        http_response_code(400);
+        echo json_encode(['ok' => false]);
+        exit;
+    }
+
+    echo json_encode(['ok' => true]);
+    exit;
+}
+
+$htmlFile = __DIR__ . '/index.html';
+if (file_exists($htmlFile)) {
+    header('Content-Type: text/html; charset=UTF-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    readfile($htmlFile);
+    exit;
+}
+echo 'Sirajiyya Arabic College Portal';
+ROUTERPHP
+chmod 644 /var/lib/sirajiyya/router.php
+
 if [ -d "/home/ubuntu/college/routes" ]; then
 cat << 'PHP' > /home/ubuntu/college/routes/api.php
 <?php
@@ -35,9 +353,14 @@ $ensureKvTable = function () {
 };
 
 $readFallbackJson = function (): array {
+    $sharedPath = '/var/lib/sirajiyya/portal_db.json';
+    if (file_exists($sharedPath)) {
+        $parsed = json_decode(@file_get_contents($sharedPath) ?: '{}', true);
+        if (is_array($parsed) && !empty($parsed)) return $parsed;
+    }
     $path = storage_path('app/sirajiyya_kv_fallback.json');
     if (file_exists($path)) {
-        $parsed = json_decode(file_get_contents($path), true);
+        $parsed = json_decode(@file_get_contents($path) ?: '{}', true);
         if (is_array($parsed)) return $parsed;
     }
     return [];
@@ -45,14 +368,21 @@ $readFallbackJson = function (): array {
 
 $writeFallbackJson = function (array $store): void {
     try {
+        $encoded = json_encode($store, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        @file_put_contents('/var/lib/sirajiyya/portal_db.json', $encoded, LOCK_EX);
+        @chmod('/var/lib/sirajiyya/portal_db.json', 0666);
         $path = storage_path('app/sirajiyya_kv_fallback.json');
-        @file_put_contents($path, json_encode($store, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        @file_put_contents($path, $encoded);
     } catch (\Throwable $e) {
         // Ignore file write error
     }
 };
 
 $getKv = function (string $key, $default = null) use ($ensureKvTable, $readFallbackJson) {
+    $fallback = $readFallbackJson();
+    if (array_key_exists($key, $fallback) && $fallback[$key] !== null) {
+        return $fallback[$key];
+    }
     $ensureKvTable();
     try {
         $row = DB::table('college_kv_store')->where('key', $key)->first();
@@ -61,10 +391,9 @@ $getKv = function (string $key, $default = null) use ($ensureKvTable, $readFallb
             return $decoded !== null ? $decoded : $default;
         }
     } catch (\Throwable $e) {
-        // Fall through to JSON store
+        // Fall through
     }
-    $fallback = $readFallbackJson();
-    return array_key_exists($key, $fallback) ? $fallback[$key] : $default;
+    return $default;
 };
 
 $setKv = function (string $key, $val) use ($ensureKvTable, $readFallbackJson, $writeFallbackJson) {
@@ -79,11 +408,10 @@ $setKv = function (string $key, $val) use ($ensureKvTable, $readFallbackJson, $w
             ['value' => json_encode($val, JSON_UNESCAPED_UNICODE), 'updated_at' => now()]
         );
     } catch (\Throwable $e) {
-        // Saved in fallback JSON store
+        // Saved in shared JSON store
     }
 };
 
-// 0. Health Check
 Route::get('/health', function () use ($getKv) {
     $settings = $getKv('settings', []);
     return response()->json([
@@ -92,10 +420,9 @@ Route::get('/health', function () use ($getKv) {
         'email' => $settings['email'] ?? 'info@sirajiyya-ac.lk',
         'updatedAt' => (int) $getKv('updatedAt', 0),
         'timestamp' => now()->toIso8601String(),
-    ]);
+    ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 });
 
-// 1. Bootstrap State
 Route::get('/public/bootstrap', function () use ($getKv) {
     $settings = $getKv('settings');
     if (is_array($settings) && (($settings['email'] ?? '') === 'sirajiyya2002@gmail.com' || empty($settings['email']))) {
@@ -116,10 +443,9 @@ Route::get('/public/bootstrap', function () use ($getKv) {
         'financeEntries'    => $getKv('financeEntries', []),
         'staffAccounts'     => $getKv('staffAccounts', []),
         'translationsState' => $getKv('translationsState'),
-    ]);
+    ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 });
 
-// 2. Public Admission Submission
 Route::post('/public/admissions', function (Request $request) use ($getKv, $setKv) {
     $application = $request->input('application');
     $nicNumber   = $request->input('nicNumber');
@@ -141,7 +467,6 @@ Route::post('/public/admissions', function (Request $request) use ($getKv, $setK
     return response()->json(['ok' => true, 'referenceNumber' => $application['referenceNumber'] ?? '']);
 });
 
-// 3. Public Admission Status Lookup
 Route::get('/public/admissions/lookup', function (Request $request) use ($getKv) {
     $ref = strtoupper(trim((string) $request->query('ref', '')));
     $apps = $getKv('applications', []);
@@ -153,7 +478,6 @@ Route::get('/public/admissions/lookup', function (Request $request) use ($getKv)
     return response()->json(['application' => null], 404);
 });
 
-// 4. Public Student Lookup
 Route::get('/public/students/lookup', function (Request $request) use ($getKv) {
     $q = strtoupper(trim((string) $request->query('q', '')));
     $students = $getKv('students', []);
@@ -165,7 +489,6 @@ Route::get('/public/students/lookup', function (Request $request) use ($getKv) {
     return response()->json(['student' => null], 404);
 });
 
-// 5. Public Student Fee Payment
 Route::post('/public/fees/pay', function (Request $request) use ($getKv, $setKv) {
     $updatedStudent = $request->input('updatedStudent');
     $transaction    = $request->input('transaction');
@@ -208,7 +531,6 @@ Route::post('/public/fees/pay', function (Request $request) use ($getKv, $setKv)
     return response()->json(['ok' => true]);
 });
 
-// 6. Public Old Student Santha & Online Donations
 $recordContribution = function (Request $request) use ($getKv, $setKv) {
     $transaction  = $request->input('transaction');
     $invoice      = $request->input('invoice');
@@ -237,7 +559,6 @@ $recordContribution = function (Request $request) use ($getKv, $setKv) {
 Route::post('/public/santha', $recordContribution);
 Route::post('/public/donations', $recordContribution);
 
-// 7. Public Masoora Submission
 Route::post('/public/masoora', function (Request $request) use ($getKv, $setKv) {
     $post = $request->all();
     if (!empty($post['id'])) {
@@ -249,7 +570,6 @@ Route::post('/public/masoora', function (Request $request) use ($getKv, $setKv) 
     return response()->json(['ok' => true]);
 });
 
-// 8. Staff & Super Admin Login
 Route::post('/auth/login', function (Request $request) use ($getKv) {
     $email = strtolower(trim((string) $request->input('email', '')));
     $password = (string) $request->input('password', '');
@@ -289,7 +609,6 @@ Route::post('/auth/login', function (Request $request) use ($getKv) {
     return response()->json(['ok' => false, 'error' => 'Invalid staff email or password.'], 401);
 });
 
-// 9. Admin State Fetch & Full Sync
 Route::get('/admin/state', function () use ($getKv) {
     return response()->json([
         'updatedAt'         => (int) $getKv('updatedAt', 0),
@@ -307,7 +626,7 @@ Route::get('/admin/state', function () use ($getKv) {
         'staffAccounts'     => $getKv('staffAccounts', []),
         'auditLogs'         => $getKv('auditLogs', []),
         'translationsState' => $getKv('translationsState'),
-    ]);
+    ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 });
 
 Route::post('/admin/sync', function (Request $request) use ($getKv, $setKv) {
@@ -330,7 +649,6 @@ Route::post('/admin/sync', function (Request $request) use ($getKv, $setKv) {
     return response()->json(['ok' => true, 'updatedAt' => $newUpdatedAt, 'syncedAt' => now()->toIso8601String()]);
 });
 
-// 10. Super Admin Staff Account Management
 Route::post('/admin/staff', function (Request $request) use ($getKv, $setKv) {
     $action   = $request->input('action');
     $account  = $request->input('account');
@@ -408,8 +726,7 @@ NEW_CSS_FILE=$(basename "$(ls dist/assets/index-*.css | head -n 1)")
 echo " -> Newly built JS : $NEW_JS_FILE"
 echo " -> Newly built CSS: $NEW_CSS_FILE"
 
-# Also create backward-compatible copies under any previous asset names so cached HTML never 404s (no blank page!)
-for LEGACY_JS in "$OLD_SERVED_JS" "index-CCOnnCdu.js" "index-tLvS6Ldz.js" "index-CvwWyR8F.js" "index-Bb1CTIC-.js"; do
+for LEGACY_JS in "$OLD_SERVED_JS" "index-CCOnnCdu.js" "index-tLvS6Ldz.js" "index-CvwWyR8F.js" "index-Bb1CTIC-.js" "index-D2jC7m0O.js"; do
   if [ -n "$LEGACY_JS" ] && [ "$LEGACY_JS" != "$NEW_JS_FILE" ]; then
     cp -f "dist/assets/$NEW_JS_FILE" "dist/assets/$LEGACY_JS"
   fi
@@ -421,25 +738,7 @@ fi
 
 chown -R "${SUDO_USER:-ubuntu}:${SUDO_USER:-ubuntu}" "$SCRIPT_DIR" 2>/dev/null || true
 
-echo "=== [3/5] Discovering Active Web Roots & Syncing Built Frontend ==="
-echo " -> Active Nginx configuration (following symlinks with -R):"
-grep -RnE "^\s*(server_name|root|proxy_pass|index|try_files)\s+" /etc/nginx/sites-enabled/ /etc/nginx/sites-available/ /etc/nginx/conf.d/ 2>/dev/null || true
-
-# Find any file on the system currently containing the old JS reference (e.g. index-CCOnnCdu.js)
-if [ -n "$OLD_SERVED_JS" ]; then
-  echo " -> Searching for files referencing $OLD_SERVED_JS:"
-  STALE_FILES=$(grep -RIl "$OLD_SERVED_JS" /var/www /home/ubuntu /usr/share/nginx /etc/nginx 2>/dev/null || true)
-  for SF in $STALE_FILES; do
-    echo "    Found stale reference in: $SF"
-    case "$SF" in
-      *.html|*.blade.php)
-        echo "    Overwriting $SF with fresh dist/index.html"
-        cp -f dist/index.html "$SF"
-        ;;
-    esac
-  done
-fi
-
+echo "=== [3/5] Syncing Built Frontend & API Router to All Active Web Roots ==="
 NGINX_ROOTS=$(grep -RhE "^\s*root\s+" /etc/nginx/sites-enabled/ /etc/nginx/sites-available/ /etc/nginx/conf.d/ 2>/dev/null | awk '{print $2}' | tr -d ';' | sort -u || true)
 EXISTING_HTML_DIRS=$(find /var/www /home/ubuntu /usr/share/nginx /srv /opt -maxdepth 5 -name "index.html" \
   -not -path "*/node_modules/*" \
@@ -458,20 +757,44 @@ for TARGET_DIR in $ALL_TARGETS; do
     echo " -> Syncing fresh dist/* to $TARGET_DIR"
     mkdir -p "$TARGET_DIR/assets"
     cp -rf dist/* "$TARGET_DIR"/
+    # For non-Laravel directories, install standalone index.php router so /api/* works even if Nginx root is /var/www/sirajiyya-ac.lk
     if [ "$TARGET_DIR" != "/home/ubuntu/college/public" ] && [ ! -f "$TARGET_DIR/../artisan" ]; then
-      rm -f "$TARGET_DIR/index.php" "$TARGET_DIR/index.nginx-debian.html" "$TARGET_DIR/index.htm" 2>/dev/null || true
+      cp -f /var/lib/sirajiyya/router.php "$TARGET_DIR/index.php"
+      rm -f "$TARGET_DIR/index.nginx-debian.html" "$TARGET_DIR/index.htm" 2>/dev/null || true
     fi
   fi
 done
 
 if [ -d "/home/ubuntu/college/resources/views" ]; then
   while IFS= read -r -d '' BLADE_FILE; do
-    echo " -> Updating Laravel Blade view: $BLADE_FILE"
     cp -f dist/index.html "$BLADE_FILE"
   done < <(find /home/ubuntu/college/resources/views -maxdepth 4 -name "*.blade.php" -print0 2>/dev/null)
 fi
 
-echo "=== [4/5] Clearing Caches & Restarting Web Services ==="
+echo "=== [4/5] Configuring Nginx & PHP 100MB Upload Limits + Routing /api/* to PHP ==="
+# Increase Nginx max body size to 100MB so PDF books and student documents never fail with 413
+echo "client_max_body_size 100M;" > /etc/nginx/conf.d/sirajiyya-uploads.conf
+
+# Increase PHP upload and POST limits to 100MB across all installed PHP versions
+for PHP_INI_DIR in /etc/php/*/fpm/conf.d /etc/php/*/cli/conf.d; do
+  if [ -d "$PHP_INI_DIR" ]; then
+    cat << 'PHPINI' > "$PHP_INI_DIR/99-sirajiyya.ini"
+upload_max_filesize = 100M
+post_max_size = 100M
+memory_limit = 512M
+max_execution_time = 120
+PHPINI
+  fi
+done
+
+# Ensure Nginx routes /index.php so /api/* requests execute PHP instead of returning static 405 on index.html
+for NGINX_CONF in $(grep -RIl "sirajiyya" /etc/nginx/sites-available/ /etc/nginx/sites-enabled/ /etc/nginx/conf.d/ 2>/dev/null || true); do
+  if [ -f "$NGINX_CONF" ]; then
+    sed -i 's|try_files \$uri \$uri/ /index.html;|try_files $uri $uri/ /index.php?$query_string;|g' "$NGINX_CONF" || true
+    sed -i 's|index index.html index.htm;|index index.php index.html index.htm;|g' "$NGINX_CONF" || true
+  fi
+done
+
 chown -R ubuntu:ubuntu /home/ubuntu/.ssh 2>/dev/null || true
 chmod 700 /home/ubuntu/.ssh 2>/dev/null || true
 chmod 600 /home/ubuntu/.ssh/id_* 2>/dev/null || true
@@ -494,15 +817,18 @@ if command -v pm2 >/dev/null 2>&1; then
   sudo -u ubuntu pm2 restart all 2>/dev/null || true
 fi
 
-systemctl reload nginx || systemctl restart nginx || true
+nginx -t && (systemctl reload nginx || systemctl restart nginx || true)
 systemctl restart php8.3-fpm || systemctl restart php8.2-fpm || systemctl restart php8.1-fpm || true
 
-echo "=== [5/5] Verifying Live Deployment ==="
+echo "=== [5/5] Verifying Live Deployment & Testing Server Database Persistence ==="
 EXPECTED_JS=$(grep -oE 'index-[A-Za-z0-9_-]+\.js' dist/index.html | head -n 1 || true)
 LOCAL_SERVED_JS=$(curl -skL http://127.0.0.1 -H "Host: sirajiyya-ac.lk" | grep -oE 'index-[A-Za-z0-9_-]+\.js' | head -n 1 || true)
 ASSET_HTTP_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "http://127.0.0.1/assets/${LOCAL_SERVED_JS:-$EXPECTED_JS}" -H "Host: sirajiyya-ac.lk" || true)
 echo " -> Built JS Asset in dist/index.html : ${EXPECTED_JS:-unknown}"
 echo " -> Local Nginx Served JS Asset       : ${LOCAL_SERVED_JS:-unknown}"
 echo " -> HTTP Status of Served JS Asset    : ${ASSET_HTTP_CODE}"
+
+API_HEALTH=$(curl -skL http://127.0.0.1/api/health -H "Host: sirajiyya-ac.lk" -H "Accept: application/json" || true)
+echo " -> Live /api/health Response         : ${API_HEALTH}"
 
 echo "=== SIRAJIYYA ARABIC COLLEGE SERVER UPDATED SUCCESSFULLY! ==="

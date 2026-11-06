@@ -34,6 +34,7 @@ export interface UploadedDocumentMeta {
   category: 'nic_postal_id' | 'educational_certificate' | 'other_document';
   uploadedAt: string;
   magicHeaderHex?: string;
+  fileDataUrl?: string;
 }
 
 export interface StatusHistoryEntry {
@@ -93,6 +94,7 @@ export interface StudentRecord {
   paidThroughMonth: string; // e.g. '2026-11'
   enrolledAt: string;
   sourceApplicationRef?: string;
+  documents?: UploadedDocumentMeta[];
   status: 'Active' | 'Graduated' | 'On Leave';
 }
 
@@ -504,6 +506,7 @@ export function transitionApplicationStatus(params: {
     paidThroughMonth: '2026-10',
     enrolledAt: now.slice(0, 10),
     sourceApplicationRef: params.application.referenceNumber,
+    documents: params.application.documents || [],
     status: 'Active'
   };
 

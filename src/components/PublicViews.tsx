@@ -18,6 +18,8 @@ import {
   Send,
   Flag,
   CheckCircle2,
+  Maximize2,
+  Minimize2,
   X
 } from 'lucide-react';
 import type { LanguageCode, ProgrammeCode } from '../logic/collegeRules';
@@ -88,7 +90,9 @@ export function PublicViews({
   const [libraryCategory, setLibraryCategory] = useState<string>('All');
   const [selectedSyllabusGrade, setSelectedSyllabusGrade] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7 | null>(null);
   const [selectedBook, setSelectedBook] = useState<LibraryBook | null>(null);
-  const [readerFontSize, setReaderFontSize] = useState<number>(15);
+  const [readerFontSize, setReaderFontSize] = useState<number>(16);
+  const [readerFullScreen, setReaderFullScreen] = useState<boolean>(true);
+  const readerContainerRef = React.useRef<HTMLDivElement | null>(null);
 
   // Masoora state
   const [masooraFilter, setMasooraFilter] = useState<'all' | MasooraItem['type']>('all');
@@ -990,14 +994,20 @@ export function PublicViews({
                     <div className="p-5 pt-0 flex flex-wrap items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => setSelectedBook(book)}
-                        className="flex-1 px-3 py-2 rounded-xl border border-[#123C32]/30 text-xs font-extrabold text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32] hover:text-[#F7F5EF] transition-colors text-center cursor-pointer"
+                        onClick={() => {
+                          setReaderFullScreen(true);
+                          setSelectedBook(book);
+                        }}
+                        className="flex-1 px-3 py-2 rounded-xl border border-[#123C32]/30 text-xs font-extrabold text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32] hover:text-[#F7F5EF] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        {currentLang === 'ta'
-                          ? 'ஆன்லைனில் படிக்க'
-                          : currentLang === 'ar'
-                          ? 'اقرأ عبر الإنترنت'
-                          : 'Read Online'}
+                        <Maximize2 className="w-3.5 h-3.5 text-[#B8A16A] shrink-0" />
+                        <span>
+                          {currentLang === 'ta'
+                            ? 'முழுத்திரையில் படிக்க'
+                            : currentLang === 'ar'
+                            ? 'اقرأ بملء الشاشة'
+                            : 'Read Full Screen'}
+                        </span>
                       </button>
                       {book.downloadAllowed ? (
                         <button
@@ -1021,17 +1031,28 @@ export function PublicViews({
           </>
         )}
 
-        {/* Online Book Reader & Details Modal */}
+        {/* Online Book Reader & Full-Screen Modal */}
         {selectedBook && (
-          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-            <div className="bg-white dark:bg-[#152E26] rounded-3xl max-w-3xl w-full p-5 sm:p-8 space-y-5 shadow-2xl border-2 border-[#B8A16A]/60 max-h-[92vh] flex flex-col">
-              <div className="flex justify-between items-start gap-4 border-b border-black/10 dark:border-white/10 pb-4 shrink-0">
-                <div className="flex items-start gap-4">
+          <div
+            ref={readerContainerRef}
+            className={`fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center overflow-hidden ${
+              readerFullScreen ? 'p-0' : 'p-3 sm:p-6'
+            }`}
+          >
+            <div
+              className={`bg-white dark:bg-[#152E26] shadow-2xl border-2 border-[#B8A16A]/60 flex flex-col transition-all ${
+                readerFullScreen
+                  ? 'w-screen h-screen max-w-none max-h-none rounded-none p-4 sm:p-6 space-y-3'
+                  : 'rounded-3xl max-w-4xl w-full p-5 sm:p-8 space-y-5 max-h-[92vh]'
+              }`}
+            >
+              <div className="flex flex-wrap justify-between items-start gap-4 border-b border-black/10 dark:border-white/10 pb-3 shrink-0">
+                <div className="flex items-start gap-3 sm:gap-4">
                   {selectedBook.coverImageUrl && (
                     <img
                       src={selectedBook.coverImageUrl}
                       alt={selectedBook.title[currentLang] || selectedBook.title.en}
-                      className="w-16 h-22 sm:w-20 sm:h-28 object-cover rounded-xl border-2 border-[#B8A16A] shrink-0"
+                      className="w-12 h-16 sm:w-16 sm:h-22 object-cover rounded-xl border-2 border-[#B8A16A] shrink-0"
                     />
                   )}
                   <div>
@@ -1045,50 +1066,104 @@ export function PublicViews({
                         </span>
                       )}
                     </div>
-                    <h3 className="text-xl sm:text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-1">
+                    <h3 className="text-lg sm:text-2xl font-bold font-serif text-[#123C32] dark:text-[#F7F5EF] mt-0.5">
                       {selectedBook.title[currentLang] || selectedBook.title.en}
                     </h3>
                     <div className="text-xs font-bold text-[#171917]/80 dark:text-white/80 mt-0.5">
-                      {selectedBook.author[currentLang] || selectedBook.author.en}
-                    </div>
-                    <div className="text-[11px] font-mono font-bold text-[#123C32] dark:text-[#B8A16A] mt-1">
-                      {lp.languageLabel}: {selectedBook.languageLabel} · {lp.pagesLabel}:{' '}
-                      {selectedBook.pages || '—'}
+                      {selectedBook.author[currentLang] || selectedBook.author.en} · {lp.languageLabel}:{' '}
+                      {selectedBook.languageLabel} · {lp.pagesLabel}: {selectedBook.pages || '—'}
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedBook(null)}
-                  aria-label={lp.closeBtn}
-                  className="p-2 rounded-xl bg-[#F7F5EF] dark:bg-white/10 hover:bg-black/10 shrink-0 cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setReaderFullScreen((prev) => !prev)}
+                    className="px-3 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] hover:bg-[#1B4D3E] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {readerFullScreen ? (
+                      <>
+                        <Minimize2 className="w-3.5 h-3.5 text-[#B8A16A]" />
+                        <span>
+                          {currentLang === 'ta'
+                            ? 'சிறிய திரை'
+                            : currentLang === 'ar'
+                            ? 'تصغير الشاشة'
+                            : 'Windowed View'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Maximize2 className="w-3.5 h-3.5 text-[#B8A16A]" />
+                        <span>
+                          {currentLang === 'ta'
+                            ? 'முழுத்திரை (Full Screen)'
+                            : currentLang === 'ar'
+                            ? 'ملء الشاشة'
+                            : 'Full Screen'}
+                        </span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (document.fullscreenElement) {
+                        document.exitFullscreen().catch(() => {});
+                      } else {
+                        readerContainerRef.current?.requestFullscreen?.().catch(() => {});
+                        setReaderFullScreen(true);
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl border border-[#123C32]/30 dark:border-white/25 text-xs font-extrabold text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32]/10 flex items-center gap-1.5 cursor-pointer"
+                    title="Toggle Native Browser Fullscreen"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5 text-[#B8A16A]" />
+                    <span className="hidden sm:inline">
+                      {currentLang === 'ta' ? 'முழுத் திரை (F11)' : 'Browser Fullscreen'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (document.fullscreenElement) {
+                        document.exitFullscreen().catch(() => {});
+                      }
+                      setSelectedBook(null);
+                    }}
+                    aria-label={lp.closeBtn}
+                    className="p-2 rounded-xl bg-[#F7F5EF] dark:bg-white/10 hover:bg-black/10 shrink-0 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
               </div>
 
-              {/* Online Reading Pane (Supports PDF Viewer + Text Reader with Font Controls) */}
+              {/* Online Reading Pane (Supports Full-Screen PDF Viewer + Text Reader with Font Controls) */}
               <div className="flex-1 overflow-y-auto space-y-4 pr-1">
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F7F5EF] dark:bg-black/30 px-4 py-2.5 rounded-2xl border border-black/10">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F7F5EF] dark:bg-black/30 px-4 py-2 rounded-2xl border border-black/10">
                   <span className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A]">
                     {currentLang === 'ta'
-                      ? 'ஆன்லைன் வாசிப்புப் பகுதி (Online Reader)'
+                      ? 'ஆன்லைன் முழுத்திரை வாசிப்புப் பகுதி (Full-Screen Online Reader)'
                       : currentLang === 'ar'
-                      ? 'القارئ الإلكتروني للكتاب'
-                      : 'Online Book Reader & Study Notes'}
+                      ? 'القارئ الإلكتروني بملء الشاشة'
+                      : 'Full-Screen Online Book Reader & Study Notes'}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setReaderFontSize((s) => Math.max(12, s - 2))}
-                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#152E26] border border-black/15 text-xs font-mono font-extrabold"
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#152E26] border border-black/15 text-xs font-mono font-extrabold cursor-pointer"
                     >
                       A-
                     </button>
                     <button
                       type="button"
-                      onClick={() => setReaderFontSize((s) => Math.min(24, s + 2))}
-                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#152E26] border border-black/15 text-xs font-mono font-extrabold"
+                      onClick={() => setReaderFontSize((s) => Math.min(28, s + 2))}
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#152E26] border border-black/15 text-xs font-mono font-extrabold cursor-pointer"
                     >
                       A+
                     </button>
@@ -1097,7 +1172,11 @@ export function PublicViews({
 
                 {selectedBook.pdfDataUrl &&
                   selectedBook.pdfDataUrl.startsWith('data:application/pdf') && (
-                    <div className="w-full h-96 rounded-2xl overflow-hidden border-2 border-[#123C32]/20 bg-black/5">
+                    <div
+                      className={`w-full rounded-2xl overflow-hidden border-2 border-[#123C32]/20 bg-black/5 ${
+                        readerFullScreen ? 'h-[72vh] min-h-[520px]' : 'h-[55vh] min-h-[380px]'
+                      }`}
+                    >
                       <iframe
                         title={selectedBook.title.en}
                         src={selectedBook.pdfDataUrl}
@@ -1108,9 +1187,9 @@ export function PublicViews({
 
                 <div
                   style={{ fontSize: `${readerFontSize}px` }}
-                  className="p-5 sm:p-6 rounded-2xl bg-[#F7F5EF]/80 dark:bg-black/25 border border-[#B8A16A]/35 text-[#171917] dark:text-[#F7F5EF] leading-relaxed whitespace-pre-line font-semibold space-y-4"
+                  className="p-5 sm:p-8 rounded-2xl bg-[#F7F5EF]/80 dark:bg-black/25 border border-[#B8A16A]/35 text-[#171917] dark:text-[#F7F5EF] leading-relaxed whitespace-pre-line font-semibold space-y-4"
                 >
-                  <div className="font-serif font-bold text-lg text-[#123C32] dark:text-[#B8A16A] border-b border-black/10 pb-2">
+                  <div className="font-serif font-bold text-lg sm:text-xl text-[#123C32] dark:text-[#B8A16A] border-b border-black/10 pb-2">
                     {selectedBook.title.ar} — {selectedBook.title[currentLang] || selectedBook.title.en}
                   </div>
                   <p>{selectedBook.description[currentLang] || selectedBook.description.en}</p>
@@ -1139,7 +1218,12 @@ export function PublicViews({
                   )}
                   <button
                     type="button"
-                    onClick={() => setSelectedBook(null)}
+                    onClick={() => {
+                      if (document.fullscreenElement) {
+                        document.exitFullscreen().catch(() => {});
+                      }
+                      setSelectedBook(null);
+                    }}
                     className="px-5 py-2.5 rounded-xl border border-black/20 text-xs font-extrabold cursor-pointer"
                   >
                     {lp.closeBtn}

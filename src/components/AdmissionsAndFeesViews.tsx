@@ -152,6 +152,13 @@ export function AdmissionsView({
       return;
     }
 
+    const fileDataUrl = await new Promise<string | undefined>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
+      reader.onerror = () => resolve(undefined);
+      reader.readAsDataURL(file);
+    });
+
     const newDoc: UploadedDocumentMeta = {
       id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       originalName: file.name,
@@ -160,7 +167,8 @@ export function AdmissionsView({
       sizeBytes: file.size,
       category,
       uploadedAt: new Date().toISOString(),
-      magicHeaderHex
+      magicHeaderHex,
+      fileDataUrl
     };
 
     setDocuments((prev) => [...prev.filter((d) => d.category !== category), newDoc]);
