@@ -263,6 +263,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
   const [bookPdfDataUrl, setBookPdfDataUrl] = useState<string>('');
   const [bookPdfFileName, setBookPdfFileName] = useState<string>('');
   const [adminBookFilterGrade, setAdminBookFilterGrade] = useState<number | 'ALL'>('ALL');
+  const [adminModuleMenuOpen, setAdminModuleMenuOpen] = useState<boolean>(true);
 
   React.useEffect(() => {
     if (initialModule) {
@@ -547,30 +548,45 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         {/* Sidebar Navigation */}
         <aside className="bg-white dark:bg-[#152E26] p-4 rounded-3xl border-2 border-[#123C32]/15 h-fit space-y-1">
-          <div className="px-3 py-2 text-[11px] font-mono uppercase text-[#123C32] dark:text-[#B8A16A] font-extrabold">
-            Modules ({permittedModules.length}/14)
+          <div className="flex items-center justify-between px-3 py-2">
+            <span className="text-[11px] font-mono uppercase text-[#123C32] dark:text-[#B8A16A] font-extrabold">
+              Modules ({permittedModules.length}/14)
+            </span>
+            <button
+              type="button"
+              onClick={() => setAdminModuleMenuOpen((prev) => !prev)}
+              className="lg:hidden px-2.5 py-1 rounded-lg bg-[#123C32] text-[#F7F5EF] text-[11px] font-extrabold cursor-pointer"
+            >
+              {adminModuleMenuOpen ? 'Hide Menu' : 'Show Menu'}
+            </button>
           </div>
-          {ADMIN_MODULES.map((mod) => {
-            const allowed = canRolePerformAction(activeRole, mod.id);
-            return (
-              <button
-                key={mod.id}
-                type="button"
-                disabled={!allowed}
-                onClick={() => setActiveModule(mod.id)}
-                className={`w-full text-left rtl:text-right px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-between ${
-                  activeModule === mod.id
-                    ? 'bg-[#123C32] text-[#F7F5EF] shadow-sm'
-                    : allowed
-                    ? 'text-[#171917] dark:text-[#F7F5EF] hover:bg-[#123C32]/10'
-                    : 'text-black/25 dark:text-white/25 cursor-not-allowed'
-                }`}
-              >
-                <span className="truncate">{mod.label}</span>
-                {!allowed && <Lock className="w-3 h-3 shrink-0" />}
-              </button>
-            );
-          })}
+          <div className={`${adminModuleMenuOpen ? 'block' : 'hidden lg:block'} space-y-1`}>
+            {ADMIN_MODULES.map((mod) => {
+              const allowed = canRolePerformAction(activeRole, mod.id);
+              return (
+                <button
+                  key={mod.id}
+                  type="button"
+                  disabled={!allowed}
+                  onClick={() => {
+                    setActiveModule(mod.id);
+                    setAdminModuleMenuOpen(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className={`w-full text-left rtl:text-right px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-between cursor-pointer ${
+                    activeModule === mod.id
+                      ? 'bg-[#123C32] text-[#F7F5EF] shadow-sm'
+                      : allowed
+                      ? 'text-[#171917] dark:text-[#F7F5EF] hover:bg-[#123C32]/10'
+                      : 'text-black/25 dark:text-white/25 cursor-not-allowed'
+                  }`}
+                >
+                  <span className="truncate">{mod.label}</span>
+                  {!allowed && <Lock className="w-3 h-3 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
         </aside>
 
         {/* Main Admin Module Workspace */}
@@ -2280,13 +2296,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       }
                       className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#B8A16A] bg-white font-extrabold text-[#123C32]"
                     >
-                      <option value={1}>Grade 1 (தரம் 1 — Foundation & Tajweed)</option>
-                      <option value={2}>Grade 2 (தரம் 2 — Elementary Nahw, Sarf & Fiqh)</option>
-                      <option value={3}>Grade 3 (தரம் 3 — Intermediate Grammar & Hadith)</option>
-                      <option value={4}>Grade 4 (தரம் 4 — Balaghah & Usul al-Fiqh)</option>
-                      <option value={5}>Grade 5 (தரம் 5 — Tafsir & Mustalah al-Hadith)</option>
-                      <option value={6}>Grade 6 (தரம் 6 — Advanced Fiqh & Sunan)</option>
-                      <option value={7}>Grade 7 (தரம் 7 — Dawrah al-Hadith Final Year)</option>
+                      <option value={1}>Grade 1</option>
+                      <option value={2}>Grade 2</option>
+                      <option value={3}>Grade 3</option>
+                      <option value={4}>Grade 4</option>
+                      <option value={5}>Grade 5</option>
+                      <option value={6}>Grade 6</option>
+                      <option value={7}>Grade 7</option>
                     </select>
                   </div>
                 ) : (

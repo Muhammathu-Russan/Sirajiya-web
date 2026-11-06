@@ -160,10 +160,18 @@ export default function App() {
   });
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [menuBarHidden, setMenuBarHidden] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [defaultAdmissionSection, setDefaultAdmissionSection] = useState<ProgrammeCode>('Hifl');
   const [adminInitialModule, setAdminInitialModule] = useState<'overview' | 'library'>('overview');
   const [adminInitialSyllabusGrade, setAdminInitialSyllabusGrade] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7 | undefined>(undefined);
+
+  const navigateToPage = (tabId: string) => {
+    setActiveTab(tabId);
+    setMobileMenuOpen(false);
+    setMenuBarHidden(tabId !== 'home');
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
 
   // CMS & Institutional State (Synchronously hydrated from localStorage + Server DB)
   const [settings, setSettings] = useState<CollegeSettings>(() => {
@@ -1160,95 +1168,94 @@ export default function App() {
       className="min-h-screen flex flex-col bg-[#F7F5EF] dark:bg-[#0F241D] text-[#171917] dark:text-[#F7F5EF] transition-colors font-semibold"
     >
       {/* =========================================================================
-          TOP INSTITUTIONAL UTILITY BAR (CONTACTS, LANGUAGE SWITCHER, ADMIN LOGIN)
+          TOP INSTITUTIONAL UTILITY BAR (HIDDEN WHEN VIEWING SUB-PAGES DIRECTLY)
           ========================================================================= */}
-      <div className="no-print bg-[#123C32] text-[#F7F5EF] border-b border-[#B8A16A]/25 px-4 sm:px-6 lg:px-8 py-2 text-xs">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-y-2 gap-x-4">
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-[11px] text-[#F7F5EF]/95 font-bold">
-            <span className="flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-[#B8A16A] shrink-0" />
-              <span className="line-clamp-1">{settings.address[currentLang] || settings.address.en}</span>
-            </span>
-            <span className="hidden md:flex items-center gap-1.5 font-mono shrink-0">
-              <Phone className="w-3.5 h-3.5 text-[#B8A16A]" />
-              <span>{settings.phone}</span>
-            </span>
-            <span className="flex items-center gap-1.5 font-mono shrink-0">
-              <Mail className="w-3.5 h-3.5 text-[#B8A16A]" />
-              <span>{settings.email}</span>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-2.5 ms-auto">
-            {/* Language Switcher: English | தமிழ் | العربية */}
-            <div
-              className="inline-flex items-center bg-black/25 p-0.5 rounded-full border border-white/15"
-              role="group"
-              aria-label="Language switcher"
-            >
-              <button
-                type="button"
-                onClick={() => setCurrentLang('en')}
-                className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 font-bold ${
-                  currentLang === 'en'
-                    ? 'bg-[#F7F5EF] text-[#123C32] shadow-sm'
-                    : 'text-white/85 hover:text-white'
-                }`}
-              >
-                English
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentLang('ta')}
-                className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 font-bold ${
-                  currentLang === 'ta'
-                    ? 'bg-[#F7F5EF] text-[#123C32] shadow-sm'
-                    : 'text-white/85 hover:text-white'
-                }`}
-              >
-                தமிழ்
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentLang('ar')}
-                className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 font-bold ${
-                  currentLang === 'ar'
-                    ? 'bg-[#F7F5EF] text-[#123C32] shadow-sm'
-                    : 'text-white/85 hover:text-white'
-                }`}
-              >
-                العربية
-              </button>
+      {!menuBarHidden && (
+        <div className="no-print bg-[#123C32] text-[#F7F5EF] border-b border-[#B8A16A]/25 px-4 sm:px-6 lg:px-8 py-2 text-xs">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-y-2 gap-x-4">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-[11px] text-[#F7F5EF]/95 font-bold">
+              <span className="flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-[#B8A16A] shrink-0" />
+                <span className="line-clamp-1">{settings.address[currentLang] || settings.address.en}</span>
+              </span>
+              <span className="hidden md:flex items-center gap-1.5 font-mono shrink-0">
+                <Phone className="w-3.5 h-3.5 text-[#B8A16A]" />
+                <span>{settings.phone}</span>
+              </span>
+              <span className="flex items-center gap-1.5 font-mono shrink-0">
+                <Mail className="w-3.5 h-3.5 text-[#B8A16A]" />
+                <span>{settings.email}</span>
+              </span>
             </div>
 
-            {/* Light / Dark Mode Switch */}
-            <button
-              type="button"
-              onClick={() => setDarkMode(!darkMode)}
-              aria-label="Toggle dark mode"
-              className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[#B8A16A]"
-            >
-              {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            </button>
+            <div className="flex items-center gap-2 sm:gap-2.5 ms-auto">
+              {/* Language Switcher: English | தமிழ் | العربية */}
+              <div
+                className="inline-flex items-center bg-black/25 p-0.5 rounded-full border border-white/15"
+                role="group"
+                aria-label="Language switcher"
+              >
+                <button
+                  type="button"
+                  onClick={() => setCurrentLang('en')}
+                  className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 font-bold ${
+                    currentLang === 'en'
+                      ? 'bg-[#F7F5EF] text-[#123C32] shadow-sm'
+                      : 'text-white/85 hover:text-white'
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentLang('ta')}
+                  className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 font-bold ${
+                    currentLang === 'ta'
+                      ? 'bg-[#F7F5EF] text-[#123C32] shadow-sm'
+                      : 'text-white/85 hover:text-white'
+                  }`}
+                >
+                  தமிழ்
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentLang('ar')}
+                  className={`px-2.5 py-1 rounded-full text-[11px] transition-all whitespace-nowrap shrink-0 font-bold ${
+                    currentLang === 'ar'
+                      ? 'bg-[#F7F5EF] text-[#123C32] shadow-sm'
+                      : 'text-white/85 hover:text-white'
+                  }`}
+                >
+                  العربية
+                </button>
+              </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('staff');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold transition-all whitespace-nowrap shrink-0 ${
-                activeTab === 'staff'
-                  ? 'bg-[#B8A16A] text-[#123C32]'
-                  : 'bg-white/10 text-white hover:bg-white/20'
-              }`}
-            >
-              <Lock className="w-3 h-3 text-[#B8A16A]" />
-              <span>{t.nav.staffPortal}</span>
-            </button>
+              {/* Light / Dark Mode Switch */}
+              <button
+                type="button"
+                onClick={() => setDarkMode(!darkMode)}
+                aria-label="Toggle dark mode"
+                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[#B8A16A]"
+              >
+                {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateToPage('staff')}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'staff'
+                    ? 'bg-[#B8A16A] text-[#123C32]'
+                    : 'bg-white/10 text-white hover:bg-white/20'
+                }`}
+              >
+                <Lock className="w-3 h-3 text-[#B8A16A]" />
+                <span>{t.nav.staffPortal}</span>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* =========================================================================
           NOTIFICATION TOAST
@@ -1264,146 +1271,155 @@ export default function App() {
       )}
 
       {/* =========================================================================
-          MAIN HEADER & NAVIGATION (RESPONSIVE ACROSS ENGLISH, TAMIL & ARABIC)
+          MAIN HEADER & NAVIGATION (AUTO-HIDES WHEN CLICKING A PAGE BUTTON)
           ========================================================================= */}
-      <header className="no-print sticky top-0 z-40 bg-white/95 dark:bg-[#122922]/95 backdrop-blur-xl border-b border-[#123C32]/10">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
-          {/* Zone 1: Brand Logo & Responsive Wordmark */}
+      {menuBarHidden ? (
+        <div className="no-print max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setActiveTab('home')}
-            className="flex items-center gap-2.5 sm:gap-3 text-left rtl:text-right min-w-0 cursor-pointer"
+            onClick={() => navigateToPage('home')}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white dark:bg-[#122922] border border-[#123C32]/15 text-xs font-extrabold text-[#123C32] dark:text-[#F7F5EF] shadow-xs hover:bg-[#123C32] hover:text-[#F7F5EF] transition-colors cursor-pointer"
           >
-            <img
-              src="/assets/aistudio/logo_501c7ab4.png"
-              alt="Sirajiyya Arabic College Logo"
-              referrerPolicy="no-referrer"
-              className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-contain bg-white p-0.5 border border-[#B8A16A]/40 shadow-sm shrink-0"
-            />
-            <span
-              className={`font-extrabold text-[#123C32] dark:text-[#F7F5EF] font-serif ${
-                currentLang === 'ta'
-                  ? 'text-[13px] sm:text-base lg:text-lg 2xl:text-xl leading-tight line-clamp-2 sm:whitespace-nowrap'
-                  : 'text-sm sm:text-xl lg:text-2xl tracking-tight whitespace-nowrap truncate'
-              }`}
-            >
-              {settings.collegeName[currentLang] || settings.collegeName.en}
-            </span>
+            <span>← {t.nav.home}</span>
           </button>
 
-          {/* Zone 2: Primary Navigation Links */}
-          <nav
-            aria-label="Primary Navigation"
-            className={`hidden xl:flex items-center gap-0.5 font-extrabold text-[#171917] dark:text-[#F7F5EF] ${
-              currentLang === 'ta' ? 'text-[11px] 2xl:text-xs' : 'text-xs'
-            }`}
+          <button
+            type="button"
+            onClick={() => setMenuBarHidden(false)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold shadow-xs hover:bg-[#1B4D3E] transition-colors cursor-pointer"
           >
-            {[
-              { id: 'home', label: t.nav.home },
-              { id: 'about', label: t.nav.about },
-              { id: 'programmes', label: t.nav.programmes },
-              { id: 'admissions', label: t.nav.admissions },
-              { id: 'fees', label: t.nav.fees },
-              { id: 'library', label: t.nav.library },
-              { id: 'masoora', label: t.nav.masoora },
-              { id: 'newsEvents', label: t.nav.newsEvents },
-              { id: 'contact', label: t.nav.contact }
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(item.id);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className={`${
-                  currentLang === 'ta' ? 'px-2 py-1.5' : 'px-2.5 py-1.5'
-                } rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeTab === item.id
-                    ? 'bg-[#123C32] text-[#F7F5EF] shadow-sm'
-                    : 'hover:bg-[#123C32]/10 dark:hover:bg-white/10'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </nav>
-
-          {/* Zone 3: Donate + Apply CTAs & Mobile Menu Trigger */}
-          <div className="flex items-center gap-1.5 shrink-0">
+            <Menu className="w-4 h-4 text-[#B8A16A]" />
+            <span>Menu</span>
+          </button>
+        </div>
+      ) : (
+        <header className="no-print sticky top-0 z-40 bg-white/95 dark:bg-[#122922]/95 backdrop-blur-xl border-b border-[#123C32]/10">
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
+            {/* Zone 1: Brand Logo & Responsive Wordmark */}
             <button
               type="button"
-              onClick={() => {
-                setActiveTab('donate');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-full text-[11px] sm:text-[11.5px] font-extrabold shadow-xs transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'donate'
-                  ? 'bg-[#123C32] text-[#B8A16A] ring-2 ring-[#B8A16A]'
-                  : 'bg-[#B8A16A] hover:bg-[#c9b37c] text-[#123C32]'
+              onClick={() => navigateToPage('home')}
+              className="flex items-center gap-2.5 sm:gap-3 text-left rtl:text-right min-w-0 cursor-pointer"
+            >
+              <img
+                src="/assets/aistudio/logo_501c7ab4.png"
+                alt="Sirajiyya Arabic College Logo"
+                referrerPolicy="no-referrer"
+                className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-contain bg-white p-0.5 border border-[#B8A16A]/40 shadow-sm shrink-0"
+              />
+              <span
+                className={`font-extrabold text-[#123C32] dark:text-[#F7F5EF] font-serif ${
+                  currentLang === 'ta'
+                    ? 'text-[13px] sm:text-base lg:text-lg 2xl:text-xl leading-tight line-clamp-2 sm:whitespace-nowrap'
+                    : 'text-sm sm:text-xl lg:text-2xl tracking-tight whitespace-nowrap truncate'
+                }`}
+              >
+                {settings.collegeName[currentLang] || settings.collegeName.en}
+              </span>
+            </button>
+
+            {/* Zone 2: Primary Navigation Links */}
+            <nav
+              aria-label="Primary Navigation"
+              className={`hidden xl:flex items-center gap-0.5 font-extrabold text-[#171917] dark:text-[#F7F5EF] ${
+                currentLang === 'ta' ? 'text-[11px] 2xl:text-xs' : 'text-xs'
               }`}
             >
-              <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
-              <span>{t.nav.donate || 'Donate'}</span>
-            </button>
+              {[
+                { id: 'home', label: t.nav.home },
+                { id: 'about', label: t.nav.about },
+                { id: 'programmes', label: t.nav.programmes },
+                { id: 'admissions', label: t.nav.admissions },
+                { id: 'fees', label: t.nav.fees },
+                { id: 'library', label: t.nav.library },
+                { id: 'masoora', label: t.nav.masoora },
+                { id: 'newsEvents', label: t.nav.newsEvents },
+                { id: 'contact', label: t.nav.contact }
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateToPage(item.id)}
+                  className={`${
+                    currentLang === 'ta' ? 'px-2 py-1.5' : 'px-2.5 py-1.5'
+                  } rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeTab === item.id
+                      ? 'bg-[#123C32] text-[#F7F5EF] shadow-sm'
+                      : 'hover:bg-[#123C32]/10 dark:hover:bg-white/10'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </nav>
 
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('admissions');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-[11px] sm:text-[11.5px] font-extrabold bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-sm transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span>{t.hero.applyBtn}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="Toggle navigation menu"
-              className="xl:hidden p-2 rounded-xl text-[#123C32] dark:text-[#F7F5EF] shrink-0"
-            >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile / Tablet Navigation Drawer */}
-        {mobileMenuOpen && (
-          <div className="xl:hidden bg-[#F7F5EF] dark:bg-[#122922] border-b border-[#123C32]/15 px-6 py-4 space-y-1.5 shadow-xl">
-            {[
-              { id: 'home', label: t.nav.home },
-              { id: 'about', label: t.nav.about },
-              { id: 'programmes', label: t.nav.programmes },
-              { id: 'admissions', label: t.nav.admissions },
-              { id: 'fees', label: t.nav.fees },
-              { id: 'donate', label: t.nav.donate || 'Donate' },
-              { id: 'library', label: t.nav.library },
-              { id: 'masoora', label: t.nav.masoora },
-              { id: 'newsEvents', label: t.nav.newsEvents },
-              { id: 'contact', label: t.nav.contact },
-              { id: 'staff', label: t.nav.staffPortal }
-            ].map((item) => (
+            {/* Zone 3: Donate + Apply CTAs & Mobile Menu Trigger */}
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
-                key={item.id}
                 type="button"
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setMobileMenuOpen(false);
-                }}
-                className={`block w-full text-left rtl:text-right px-4 py-2.5 rounded-xl text-xs font-extrabold ${
-                  activeTab === item.id
-                    ? 'bg-[#123C32] text-[#F7F5EF]'
-                    : 'text-[#171917] dark:text-[#F7F5EF] hover:bg-black/5'
+                onClick={() => navigateToPage('donate')}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-full text-[11px] sm:text-[11.5px] font-extrabold shadow-xs transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'donate'
+                    ? 'bg-[#123C32] text-[#B8A16A] ring-2 ring-[#B8A16A]'
+                    : 'bg-[#B8A16A] hover:bg-[#c9b37c] text-[#123C32]'
                 }`}
               >
-                {item.label}
+                <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
+                <span>{t.nav.donate || 'Donate'}</span>
               </button>
-            ))}
+
+              <button
+                type="button"
+                onClick={() => navigateToPage('admissions')}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-[11px] sm:text-[11.5px] font-extrabold bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-sm transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>{t.hero.applyBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                aria-label="Toggle navigation menu"
+                className="xl:hidden p-2 rounded-xl text-[#123C32] dark:text-[#F7F5EF] shrink-0"
+              >
+                {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              </button>
+            </div>
           </div>
-        )}
-      </header>
+
+          {/* Mobile / Tablet Navigation Drawer */}
+          {mobileMenuOpen && (
+            <div className="xl:hidden bg-[#F7F5EF] dark:bg-[#122922] border-b border-[#123C32]/15 px-6 py-4 space-y-1.5 shadow-xl">
+              {[
+                { id: 'home', label: t.nav.home },
+                { id: 'about', label: t.nav.about },
+                { id: 'programmes', label: t.nav.programmes },
+                { id: 'admissions', label: t.nav.admissions },
+                { id: 'fees', label: t.nav.fees },
+                { id: 'donate', label: t.nav.donate || 'Donate' },
+                { id: 'library', label: t.nav.library },
+                { id: 'masoora', label: t.nav.masoora },
+                { id: 'newsEvents', label: t.nav.newsEvents },
+                { id: 'contact', label: t.nav.contact },
+                { id: 'staff', label: t.nav.staffPortal }
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateToPage(item.id)}
+                  className={`block w-full text-left rtl:text-right px-4 py-2.5 rounded-xl text-xs font-extrabold cursor-pointer ${
+                    activeTab === item.id
+                      ? 'bg-[#123C32] text-[#F7F5EF]'
+                      : 'text-[#171917] dark:text-[#F7F5EF] hover:bg-black/5'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </header>
+      )}
 
       {/* =========================================================================
           MAIN VIEWPORT ROUTER
@@ -1509,7 +1525,7 @@ export default function App() {
         ) : (
           <PublicViews
             activeTab={activeTab}
-            setActiveTab={setActiveTab}
+            setActiveTab={navigateToPage}
             currentLang={currentLang}
             t={t}
             settings={settings}
@@ -1545,16 +1561,14 @@ export default function App() {
             news={news}
             onSelectProgrammeForAdmission={(prog) => {
               setDefaultAdmissionSection(prog);
-              setActiveTab('admissions');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateToPage('admissions');
             }}
             triggerToast={triggerToast}
             isStaffLoggedIn={isStaffLoggedIn}
             onOpenStaffSyllabusUpload={(grade) => {
               setAdminInitialModule('library');
               setAdminInitialSyllabusGrade(grade);
-              setActiveTab('staff');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              navigateToPage('staff');
             }}
           />
         )}
@@ -1611,22 +1625,22 @@ export default function App() {
               <div className="text-white/75 font-bold space-y-1.5 flex flex-col items-start">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('programmes')}
-                  className="hover:text-white text-left rtl:text-right"
+                  onClick={() => navigateToPage('programmes')}
+                  className="hover:text-white text-left rtl:text-right cursor-pointer"
                 >
                   {programmes[0]?.name[currentLang] || programmes[0]?.name.en}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('programmes')}
-                  className="hover:text-white text-left rtl:text-right"
+                  onClick={() => navigateToPage('programmes')}
+                  className="hover:text-white text-left rtl:text-right cursor-pointer"
                 >
                   {programmes[1]?.name[currentLang] || programmes[1]?.name.en}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('library')}
-                  className="hover:text-white text-left rtl:text-right"
+                  onClick={() => navigateToPage('library')}
+                  className="hover:text-white text-left rtl:text-right cursor-pointer"
                 >
                   {t.nav.library}
                 </button>
@@ -1641,29 +1655,29 @@ export default function App() {
               <div className="text-white/75 font-bold space-y-1.5 flex flex-col items-start">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('admissions')}
-                  className="hover:text-white"
+                  onClick={() => navigateToPage('admissions')}
+                  className="hover:text-white cursor-pointer"
                 >
                   {t.nav.admissions}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('fees')}
-                  className="hover:text-white"
+                  onClick={() => navigateToPage('fees')}
+                  className="hover:text-white cursor-pointer"
                 >
                   {t.nav.fees}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('donate')}
-                  className="hover:text-white text-[#B8A16A]"
+                  onClick={() => navigateToPage('donate')}
+                  className="hover:text-white text-[#B8A16A] cursor-pointer"
                 >
                   {t.nav.donate || 'Donate'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('masoora')}
-                  className="hover:text-white"
+                  onClick={() => navigateToPage('masoora')}
+                  className="hover:text-white cursor-pointer"
                 >
                   {t.nav.masoora}
                 </button>
@@ -1704,8 +1718,8 @@ export default function App() {
               </a>
               <button
                 type="button"
-                onClick={() => setActiveTab('staff')}
-                className="hover:text-white"
+                onClick={() => navigateToPage('staff')}
+                className="hover:text-white cursor-pointer"
               >
                 {t.nav.staffPortal}
               </button>
