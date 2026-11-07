@@ -367,69 +367,18 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
   const [adminBookFilterGrade, setAdminBookFilterGrade] = useState<number | 'ALL'>('ALL');
   const [adminModuleMenuOpen, setAdminModuleMenuOpen] = useState<boolean>(true);
 
-  // Diagnostic Server Sync Test State
-  const [syncTestTitle, setSyncTestTitle] = useState<string>(
-    'Diagnostic Test Kitab — Cross-Browser Verification'
-  );
-  const [syncTestGrade, setSyncTestGrade] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
-  const [syncTestKeepRecord, setSyncTestKeepRecord] = useState<boolean>(true);
+  // Diagnostic Server Sync Test State (Button-only)
   const [syncTestBusy, setSyncTestBusy] = useState<boolean>(false);
-  const [syncTestResult, setSyncTestResult] = useState<{
-    ok: boolean;
-    status: number;
-    latencyMs: number;
-    recordId: string;
-    recordTitle: string;
-    serverUpdatedAt: number;
-    serverBooksCount: number;
-    message: string;
-    testedAt: string;
-  } | null>(null);
 
-  const handleRunServerSyncTest = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const cleanTitle = syncTestTitle.trim() || `Sync Test Kitab ${new Date().toLocaleTimeString()}`;
-    const testRecordId = `book-synctest-${Date.now()}`;
-    const dummyBook: LibraryBook = {
-      id: testRecordId,
-      title: {
-        en: cleanTitle,
-        ta: `${cleanTitle} (சோதனை)`,
-        ar: `${cleanTitle} (اختبار)`
-      },
-      author: {
-        en: 'Sirajiyya Server Sync Diagnostic',
-        ta: 'ஸிராஜிய்யா சர்வர் சோதனை',
-        ar: 'اختبار خادم الكلية'
-      },
-      category: 'Syllabus Books',
-      syllabusGrade: syncTestGrade,
-      description: {
-        en: `Diagnostic test record created at ${new Date().toLocaleString()} to verify cross-browser server database persistence.`,
-        ta: 'சர்வர் தரவுத்தள சேமிப்பைச் சரிபார்க்க உருவாக்கப்பட்ட சோதனைப் பதிவு.',
-        ar: 'سجل اختبار للتحقق من حفظ قاعدة البيانات عبر المتصفحات.'
-      },
-      onlineContent: `Bismillahir Rahmanir Raheem.\n\nServer Sync Diagnostic Record ID: ${testRecordId}\nCreated By: ${activeRole}\nVerified Grade: Grade ${syncTestGrade}\n\nIf you can read this book in another browser or incognito window, cross-browser server persistence is 100% operational.`,
-      languageLabel: 'Arabic / Tamil / English',
-      pages: 40,
-      downloadAllowed: true,
-      fileUrl: '/api/library/download/custom',
-      addedAt: new Date().toISOString().slice(0, 10)
-    };
-
+  const handleRunServerSyncTest = async () => {
     setSyncTestBusy(true);
     const startTime = performance.now();
     try {
-      const nextBooks = [dummyBook, ...books.filter((b) => b.id !== testRecordId)];
+      const cleanBooks = books.filter((b) => !b.id.startsWith('book-synctest-'));
+      if (cleanBooks.length !== books.length) {
+        setBooks(cleanBooks);
+      }
       const nowTs = Date.now();
-
-      // 1. Save to server via both /api/admin/books and /api/admin/sync
-      await fetch(`/api/admin/books?_t=${nowTs}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        cache: 'no-store',
-        body: JSON.stringify({ action: 'add', book: dummyBook })
-      }).catch(() => {});
 
       const syncResponse = await fetch(`/api/admin/sync?_t=${nowTs}`, {
         method: 'POST',
@@ -439,7 +388,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
           updatedAt: nowTs,
           settings,
           programmes: props.programmes,
-          books: nextBooks,
+          books: cleanBooks,
           masooraItems,
           news,
           applications,
@@ -454,7 +403,6 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
         })
       });
 
-      // 2. Immediately fetch fresh server state via /api/public/bootstrap (simulating Browser #2)
       const verifyResponse = await fetch(`/api/public/bootstrap?_t=${Date.now()}`, {
         method: 'GET',
         headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
@@ -465,85 +413,20 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
       if (!syncResponse.ok || !verifyResponse.ok) {
         const errStatus = !syncResponse.ok ? syncResponse.status : verifyResponse.status;
-        const failMsg = `Server API returned HTTP ${errStatus}. Please run "sudo bash ~/design/deploy-ubuntu-server.sh" on your Ubuntu server to start the backend API service.`;
-        setSyncTestResult({
-          ok: false,
-          status: errStatus,
-          latencyMs,
-          recordId: testRecordId,
-          recordTitle: cleanTitle,
-          serverUpdatedAt: 0,
-          serverBooksCount: books.length,
-          message: failMsg,
-          testedAt: new Date().toLocaleTimeString()
-        });
         triggerToast(`⚠️ Sync Test Failed (HTTP ${errStatus})`);
         return;
       }
 
       const serverState = await verifyResponse.json();
-      const serverBooks: LibraryBook[] = Array.isArray(serverState?.books) ? serverState.books : [];
-      const foundInServerDb = serverBooks.some((b) => b.id === testRecordId);
+      const serverUpdatedAt = Number(serverState?.updatedAt) || 0;
 
-      if (foundInServerDb) {
-        if (syncTestKeepRecord) {
-          setBooks(nextBooks);
-        } else {
-          // Clean up temporary diagnostic record on server if user unchecked "Keep record"
-          const restoredBooks = books.filter((b) => !b.id.startsWith('book-synctest-'));
-          await fetch(`/api/admin/books?_t=${Date.now()}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify({ action: 'delete', bookId: testRecordId })
-          }).catch(() => {});
-          setBooks(restoredBooks);
-        }
-
-        const passMsg = syncTestKeepRecord
-          ? `VERIFIED! Record "${cleanTitle}" (${testRecordId}) was saved and confirmed in the Server Database (${latencyMs} ms). Open another browser and check Digital Library -> Syllabus Books -> Grade ${syncTestGrade}!`
-          : `VERIFIED! Record "${cleanTitle}" (${testRecordId}) was saved, confirmed in the Server Database (${latencyMs} ms), and auto-cleaned.`;
-
-        setSyncTestResult({
-          ok: true,
-          status: 200,
-          latencyMs,
-          recordId: testRecordId,
-          recordTitle: cleanTitle,
-          serverUpdatedAt: Number(serverState.updatedAt) || nowTs,
-          serverBooksCount: serverBooks.length,
-          message: passMsg,
-          testedAt: new Date().toLocaleTimeString()
-        });
-        logAdminAction('Server Sync Diagnostic Verified', `${testRecordId} (${latencyMs}ms)`);
-        triggerToast(`✅ Server Sync Verified (${latencyMs} ms) — Saved in Server Database!`);
+      if (serverUpdatedAt >= nowTs) {
+        logAdminAction('Server Sync Test Verified', `HTTP 200 (${latencyMs}ms)`);
+        triggerToast(`✅ Server Sync Verified (${latencyMs} ms) — Database is live & synced!`);
       } else {
-        setSyncTestResult({
-          ok: false,
-          status: verifyResponse.status,
-          latencyMs,
-          recordId: testRecordId,
-          recordTitle: cleanTitle,
-          serverUpdatedAt: Number(serverState?.updatedAt) || 0,
-          serverBooksCount: serverBooks.length,
-          message:
-            'Server responded 200 OK, but the test record was not found in /api/public/bootstrap. Please run deploy-ubuntu-server.sh on your server.',
-          testedAt: new Date().toLocaleTimeString()
-        });
-        triggerToast('⚠️ Record not found in server bootstrap response.');
+        triggerToast(`⚠️ Server responded (${latencyMs} ms), but state timestamp did not update.`);
       }
-    } catch (err: any) {
-      const latencyMs = Math.round(performance.now() - startTime);
-      setSyncTestResult({
-        ok: false,
-        status: 0,
-        latencyMs,
-        recordId: testRecordId,
-        recordTitle: cleanTitle,
-        serverUpdatedAt: 0,
-        serverBooksCount: books.length,
-        message: `Network or JSON error communicating with /api/admin/sync: ${err?.message || 'Unknown error'}. Run deploy-ubuntu-server.sh on your Ubuntu server.`,
-        testedAt: new Date().toLocaleTimeString()
-      });
+    } catch {
       triggerToast('⚠️ Sync Test Network Error');
     } finally {
       setSyncTestBusy(false);
@@ -821,7 +704,6 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
           <button
             type="button"
             onClick={() => {
-              setActiveModule('overview');
               handleRunServerSyncTest();
             }}
             disabled={syncTestBusy}
@@ -965,132 +847,6 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     Admission Applications ({applications.length})
                   </button>
                 </div>
-              </div>
-
-              {/* Diagnostic Server Database Sync Test Card */}
-              <div className="p-6 bg-white dark:bg-[#152E26] rounded-3xl border-2 border-[#B8A16A] space-y-4 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2 text-[#123C32] dark:text-[#B8A16A] font-extrabold text-sm">
-                      <Server className="w-4 h-4 text-[#B8A16A]" />
-                      <span>Server Database Sync Test & Cross-Browser Verification</span>
-                    </div>
-                    <p className="font-bold text-[#171917]/75 dark:text-white/75 mt-0.5">
-                      Input a dummy record below, save it to the server database, and immediately verify that it appears in the server-side `/api/public/bootstrap` state for all browsers.
-                    </p>
-                  </div>
-                  {books.some((b) => b.id.startsWith('book-synctest-')) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const testBooks = books.filter((b) => b.id.startsWith('book-synctest-'));
-                        testBooks.forEach((tb) => {
-                          fetch('/api/admin/books', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ action: 'delete', bookId: tb.id })
-                          }).catch(() => {});
-                        });
-                        setBooks((prev) => prev.filter((b) => !b.id.startsWith('book-synctest-')));
-                        setSyncTestResult(null);
-                        triggerToast('Removed diagnostic test books from database ✓');
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-red-50 text-red-800 border border-red-200 font-extrabold cursor-pointer"
-                    >
-                      Clean Up Test Records
-                    </button>
-                  )}
-                </div>
-
-                <form
-                  onSubmit={handleRunServerSyncTest}
-                  className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end bg-[#F7F5EF] dark:bg-black/25 p-4 rounded-2xl border border-black/10"
-                >
-                  <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
-                      Dummy Test Record Title (Syllabus Book) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={syncTestTitle}
-                      onChange={(e) => setSyncTestTitle(e.target.value)}
-                      placeholder="Enter dummy record title to test saving..."
-                      className="w-full px-3.5 py-2 rounded-xl border border-black/25 bg-white font-bold text-[#123C32]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-extrabold text-[#123C32] dark:text-[#F7F5EF] mb-1">
-                      Target Syllabus Grade
-                    </label>
-                    <select
-                      value={syncTestGrade}
-                      onChange={(e) =>
-                        setSyncTestGrade(Number(e.target.value) as 1 | 2 | 3 | 4 | 5 | 6 | 7)
-                      }
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold text-[#123C32]"
-                    >
-                      {[1, 2, 3, 4, 5, 6, 7].map((g) => (
-                        <option key={g} value={g}>
-                          Grade {g}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <button
-                      type="submit"
-                      disabled={syncTestBusy}
-                      className="w-full py-2.5 px-4 rounded-xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold shadow-sm cursor-pointer"
-                    >
-                      {syncTestBusy ? 'Saving & Verifying...' : 'Save & Verify on Server'}
-                    </button>
-                  </div>
-
-                  <div className="sm:col-span-4 flex items-center gap-2 pt-1">
-                    <input
-                      id="keep-sync-test-record"
-                      type="checkbox"
-                      checked={syncTestKeepRecord}
-                      onChange={(e) => setSyncTestKeepRecord(e.target.checked)}
-                      className="rounded border-black/30"
-                    />
-                    <label
-                      htmlFor="keep-sync-test-record"
-                      className="text-[11px] font-extrabold text-[#123C32] dark:text-[#F7F5EF] cursor-pointer"
-                    >
-                      Keep dummy book in Digital Library after verification (so you can open a second browser and see it live in Grade {syncTestGrade})
-                    </label>
-                  </div>
-                </form>
-
-                {syncTestResult && (
-                  <div
-                    role="status"
-                    className={`p-4 rounded-2xl border-2 font-bold space-y-1.5 ${
-                      syncTestResult.ok
-                        ? 'bg-emerald-50 border-emerald-600 text-emerald-950'
-                        : 'bg-red-50 border-red-600 text-red-950'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-extrabold text-sm">
-                        {syncTestResult.ok
-                          ? '✅ SERVER SYNC TEST PASSED — RECORD CONFIRMED IN SERVER DATABASE'
-                          : `❌ SERVER SYNC TEST FAILED (HTTP ${syncTestResult.status})`}
-                      </span>
-                      <span className="font-mono text-[11px] font-extrabold">
-                        Checked at {syncTestResult.testedAt} • Round-trip: {syncTestResult.latencyMs} ms
-                      </span>
-                    </div>
-                    <p className="text-xs leading-relaxed">{syncTestResult.message}</p>
-                    <div className="font-mono text-[11px] pt-1 opacity-85">
-                      Record ID: {syncTestResult.recordId} | Server Timestamp: {syncTestResult.serverUpdatedAt} | Total Server Books: {syncTestResult.serverBooksCount}
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           )}

@@ -127,6 +127,74 @@ export function PublicViews({
     }
   );
 
+  const formattedHijriDate = (() => {
+    const hijriMonths: Record<LanguageCode, string[]> = {
+      en: [
+        'Muharram',
+        'Safar',
+        'Rabiʻ al-Awwal',
+        'Rabiʻ al-Thani',
+        'Jumada al-Ula',
+        'Jumada al-Akhirah',
+        'Rajab',
+        'Shaʻban',
+        'Ramadan',
+        'Shawwal',
+        'Dhu al-Qiʻdah',
+        'Dhu al-Hijjah'
+      ],
+      ta: [
+        'முஹர்ரம்',
+        'ஸஃபர்',
+        'ரபீஉல் அவ்வல்',
+        'ரபீஉல் ஆகிர்',
+        'ஜுமாதல் ஊலா',
+        'ஜுமாதல் ஆகிரா',
+        'ரஜப்',
+        'ஷஅபான்',
+        'ரமழான்',
+        'ஷவ்வால்',
+        'துல்கஃதா',
+        'துல்ஹிஜ்ஜா'
+      ],
+      ar: [
+        'محرم',
+        'صفر',
+        'ربيع الأول',
+        'ربيع الآخر',
+        'جمادى الأولى',
+        'جمادى الآخرة',
+        'رجب',
+        'شعبان',
+        'رمضان',
+        'شوال',
+        'ذو القعدة',
+        'ذو الحجة'
+      ]
+    };
+    try {
+      const parts = new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura', {
+        day: 'numeric',
+        month: 'numeric',
+        year: 'numeric',
+        timeZone: 'Asia/Colombo'
+      }).formatToParts(currentTime);
+      const day = parts.find((p) => p.type === 'day')?.value || '1';
+      const monthNum = parseInt(parts.find((p) => p.type === 'month')?.value || '1', 10);
+      const year = (parts.find((p) => p.type === 'year')?.value || '1448').replace(/[^0-9]/g, '');
+      const monthName =
+        (hijriMonths[currentLang] || hijriMonths.en)[Math.max(0, Math.min(11, monthNum - 1))];
+      const suffix = currentLang === 'ta' ? 'ஹிஜ்ரி' : currentLang === 'ar' ? 'هـ' : 'AH';
+      return `${day} ${monthName} ${year} ${suffix}`;
+    } catch {
+      return currentTime.toLocaleDateString('en-TN-u-ca-islamic', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      });
+    }
+  })();
+
   const formattedLiveClock = currentTime.toLocaleTimeString('en-US', {
     hour: '2-digit',
     minute: '2-digit',
@@ -258,12 +326,22 @@ export function PublicViews({
         {/* HERO SECTION */}
         <section className="relative overflow-hidden pt-8 sm:pt-12 pb-12 bg-gradient-to-b from-[#123C32]/5 via-[#F7F5EF] to-[#F7F5EF] dark:from-[#0C1F1A] dark:via-[#0F241D] dark:to-[#0F241D]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
-            {/* Item 8: Elegant Live Date & Time Strip on Home Page */}
+            {/* Item 8: Elegant Live Hijri + Gregorian Date & Time Strip on Home Page */}
             <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mb-4">
               <div
                 data-testid="home-live-datetime"
                 className="inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-1.5 rounded-full bg-white/90 dark:bg-[#152E26]/90 border border-[#B8A16A]/45 shadow-xs text-[11px] sm:text-xs text-[#123C32] dark:text-[#F7F5EF]"
               >
+                <span
+                  data-testid="home-hijri-date"
+                  className="inline-flex items-center gap-1.5 font-serif font-extrabold text-[#123C32] dark:text-[#B8A16A] tracking-wide"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#B8A16A]" />
+                  <span>{formattedHijriDate}</span>
+                </span>
+                <span className="text-[#B8A16A] font-bold" aria-hidden="true">
+                  •
+                </span>
                 <span className="inline-flex items-center gap-1.5 font-serif font-bold tracking-wide">
                   <Calendar className="w-3.5 h-3.5 text-[#B8A16A]" />
                   <span>{formattedLiveDate}</span>
