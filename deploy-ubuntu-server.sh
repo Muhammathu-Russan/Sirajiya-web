@@ -167,23 +167,39 @@ for path in glob.glob('/etc/nginx/sites-enabled/*'):
     except Exception:
         pass
 
-ssl_listen_block = ""
 if ssl_cert and ssl_key:
-    ssl_listen_block = f"""
-    listen 443 ssl default_server;
-    listen [::]:443 ssl default_server;
+    clean_conf = f"""server {{
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name sirajiyya-ac.lk www.sirajiyya-ac.lk _;
+    return 301 https://sirajiyya-ac.lk$request_uri;
+}}
+
+server {{
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name www.sirajiyya-ac.lk;
     ssl_certificate {ssl_cert};
     ssl_certificate_key {ssl_key};
-"""
+    return 301 https://sirajiyya-ac.lk$request_uri;
+}}
 
-clean_conf = f"""server {{
-    listen 80 default_server;
-    listen [::]:80 default_server;{ssl_listen_block}
-    server_name sirajiyya-ac.lk www.sirajiyya-ac.lk _;
+server {{
+    listen 443 ssl http2 default_server;
+    listen [::]:443 ssl http2 default_server;
+    server_name sirajiyya-ac.lk _;
+
+    ssl_certificate {ssl_cert};
+    ssl_certificate_key {ssl_key};
 
     root /var/www/sirajiyya-ac.lk;
     index index.html;
     client_max_body_size 100M;
+
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 256;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/xml+rss text/javascript image/svg+xml application/manifest+json;
 
     location ^~ /api {{
         client_max_body_size 100M;
@@ -196,6 +212,18 @@ clean_conf = f"""server {{
         add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;
     }}
 
+    location = /favicon.ico {{
+        try_files /favicon.ico =404;
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800";
+    }}
+
+    location ~* ^/(favicon-[0-9]+x[0-9]+\\.png|logo-[0-9]+\\.png|apple-touch-icon\\.png|og-banner\\.png|site\\.webmanifest|robots\\.txt|sitemap\\.xml)$ {{
+        try_files $uri =404;
+        expires 1d;
+        add_header Cache-Control "public, max-age=86400";
+    }}
+
     location /assets/ {{
         try_files $uri =404;
         expires 1y;
@@ -203,8 +231,76 @@ clean_conf = f"""server {{
     }}
 
     location / {{
+        try_files $uri @sirajiyya_seo_app;
+    }}
+
+    location @sirajiyya_seo_app {{
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        add_header Cache-Control "public, max-age=300, must-revalidate" always;
+    }}
+}}
+"""
+else:
+    clean_conf = f"""server {{
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name sirajiyya-ac.lk www.sirajiyya-ac.lk _;
+
+    root /var/www/sirajiyya-ac.lk;
+    index index.html;
+    client_max_body_size 100M;
+
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 256;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/xml+rss text/javascript image/svg+xml application/manifest+json;
+
+    location ^~ /api {{
+        client_max_body_size 100M;
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
         add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;
-        try_files $uri $uri/ /index.html;
+    }}
+
+    location = /favicon.ico {{
+        try_files /favicon.ico =404;
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800";
+    }}
+
+    location ~* ^/(favicon-[0-9]+x[0-9]+\\.png|logo-[0-9]+\\.png|apple-touch-icon\\.png|og-banner\\.png|site\\.webmanifest|robots\\.txt|sitemap\\.xml)$ {{
+        try_files $uri =404;
+        expires 1d;
+        add_header Cache-Control "public, max-age=86400";
+    }}
+
+    location /assets/ {{
+        try_files $uri =404;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }}
+
+    location / {{
+        try_files $uri @sirajiyya_seo_app;
+    }}
+
+    location @sirajiyya_seo_app {{
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        add_header Cache-Control "public, max-age=300, must-revalidate" always;
     }}
 }}
 """
@@ -218,18 +314,22 @@ PYEOF
 rm -rf /var/cache/nginx/* 2>/dev/null || true
 nginx -t && (systemctl reload nginx || systemctl restart nginx)
 
-echo "=== [5/5] Verifying Live Deployment & Testing Server Database Persistence ==="
+echo "=== [5/5] Verifying Live Deployment, Google SEO Assets & Server Database Persistence ==="
 EXPECTED_JS=$(grep -oE 'index-[A-Za-z0-9_-]+\.js' dist/index.html | head -n 1 || true)
-LOCAL_SERVED_JS=$(curl -skL http://127.0.0.1 -H "Host: sirajiyya-ac.lk" | grep -oE 'index-[A-Za-z0-9_-]+\.js' | head -n 1 || true)
-ASSET_HTTP_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "http://127.0.0.1/assets/${LOCAL_SERVED_JS:-$EXPECTED_JS}" -H "Host: sirajiyya-ac.lk" || true)
+LOCAL_SERVED_JS=$(curl -skL http://127.0.0.1:3000/ | grep -oE 'index-[A-Za-z0-9_-]+\.js' | head -n 1 || true)
+ASSET_HTTP_CODE=$(curl -skL -o /dev/null -w "%{http_code}" "http://127.0.0.1:3000/assets/${LOCAL_SERVED_JS:-$EXPECTED_JS}" || true)
+FAVICON_STATUS=$(curl -skL -o /dev/null -w "%{http_code} %{content_type}" "http://127.0.0.1:3000/favicon.ico" || true)
+LOGO_STATUS=$(curl -skL -o /dev/null -w "%{http_code} %{content_type}" "http://127.0.0.1:3000/logo-512.png" || true)
+SITEMAP_STATUS=$(curl -skL -o /dev/null -w "%{http_code}" "http://127.0.0.1:3000/sitemap.xml" || true)
+ADMISSIONS_TITLE=$(curl -skL "http://127.0.0.1:3000/admissions" | grep -oE '<title>[^<]+</title>' | head -n 1 || true)
 echo " -> Built JS Asset in dist/index.html : ${EXPECTED_JS:-unknown}"
-echo " -> Local Nginx Served JS Asset       : ${LOCAL_SERVED_JS:-unknown}"
-echo " -> HTTP Status of Served JS Asset    : ${ASSET_HTTP_CODE}"
+echo " -> Backend Served JS Asset           : ${LOCAL_SERVED_JS:-unknown} (HTTP ${ASSET_HTTP_CODE})"
+echo " -> Google Favicon (/favicon.ico)     : ${FAVICON_STATUS}"
+echo " -> Official Square Logo (512px PNG)  : ${LOGO_STATUS}"
+echo " -> XML Sitemap (/sitemap.xml)        : HTTP ${SITEMAP_STATUS}"
+echo " -> Per-Route SEO Title (/admissions) : ${ADMISSIONS_TITLE}"
 
 EXPRESS_HEALTH=$(curl -skL http://127.0.0.1:3000/api/health -H "Accept: application/json" || true)
 echo " -> Direct Backend (Port 3000) Health : ${EXPRESS_HEALTH}"
-
-API_HEALTH=$(curl -skL http://127.0.0.1/api/health -H "Host: sirajiyya-ac.lk" -H "Accept: application/json" || true)
-echo " -> Nginx /api/health Response        : ${API_HEALTH}"
 
 echo "=== SIRAJIYYA ARABIC COLLEGE SERVER UPDATED SUCCESSFULLY! ==="

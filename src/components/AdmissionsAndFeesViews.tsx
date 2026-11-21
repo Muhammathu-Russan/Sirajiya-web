@@ -80,6 +80,7 @@ export function AdmissionsView({
   const [whatsapp, setWhatsapp] = useState('');
   const [tamilDeclaration, setTamilDeclaration] = useState<'ஆம்' | 'இல்லை' | ''>('');
   const [documents, setDocuments] = useState<UploadedDocumentMeta[]>([]);
+  const [previewDoc, setPreviewDoc] = useState<UploadedDocumentMeta | null>(null);
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [submittedApplication, setSubmittedApplication] = useState<AdmissionApplication | null>(null);
 
@@ -334,6 +335,23 @@ export function AdmissionsView({
             {foundApp.createdStudentId && (
               <div className="font-mono font-extrabold text-emerald-800">
                 Student ID: {foundApp.createdStudentId}
+              </div>
+            )}
+            {foundApp.documents && foundApp.documents.length > 0 && (
+              <div className="pt-2 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A]">
+                  Uploaded Documents:
+                </span>
+                {foundApp.documents.map((doc) => (
+                  <button
+                    key={doc.id}
+                    type="button"
+                    onClick={() => setPreviewDoc(doc)}
+                    className="px-2.5 py-1 rounded-lg bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold cursor-pointer hover:bg-[#1B4D3E]"
+                  >
+                    View {doc.originalName}
+                  </button>
+                ))}
               </div>
             )}
           </div>
@@ -876,49 +894,63 @@ export function AdmissionsView({
                   </p>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="p-4 rounded-2xl border border-black/15 bg-[#F7F5EF]/60 dark:bg-black/20 space-y-2">
-                      <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
-                        {adm.doc1Label}
-                      </div>
-                      <input
-                        type="file"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                        aria-label={adm.doc1Label}
-                        onChange={(e) => handleFileUpload(e, 'nic_postal_id')}
-                        className="text-xs font-semibold w-full"
-                      />
-                      {nicUploaded && (
-                        <div className="text-emerald-800 dark:text-emerald-400 font-extrabold">
-                          {adm.attachedBadge}
+                    {(
+                      [
+                        { cat: 'nic_postal_id' as const, label: adm.doc1Label },
+                        { cat: 'educational_certificate' as const, label: adm.doc2Label },
+                        { cat: 'other_document' as const, label: adm.doc3Label }
+                      ]
+                    ).map(({ cat, label }) => {
+                      const uploadedDoc = documents.find((d) => d.category === cat);
+                      return (
+                        <div
+                          key={cat}
+                          className="p-4 rounded-2xl border border-black/15 bg-[#F7F5EF]/60 dark:bg-black/20 space-y-2.5 flex flex-col justify-between"
+                        >
+                          <div className="space-y-2">
+                            <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                              {label}
+                            </div>
+                            <input
+                              type="file"
+                              accept=".pdf,.jpg,.jpeg,.png"
+                              aria-label={label}
+                              onChange={(e) => handleFileUpload(e, cat)}
+                              className="text-xs font-semibold w-full"
+                            />
+                          </div>
+
+                          {uploadedDoc && (
+                            <div className="p-2.5 rounded-xl bg-white dark:bg-[#152E26] border border-emerald-600/40 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-emerald-800 dark:text-emerald-400 font-extrabold text-[11px] truncate">
+                                  ✓ {uploadedDoc.originalName}
+                                </span>
+                                <span className="font-mono text-[10px] text-black/60 dark:text-white/60 shrink-0">
+                                  {(uploadedDoc.sizeBytes / 1024).toFixed(1)} KB
+                                </span>
+                              </div>
+                              {uploadedDoc.fileDataUrl &&
+                                uploadedDoc.fileDataUrl.startsWith('data:image/') && (
+                                  <img
+                                    src={uploadedDoc.fileDataUrl}
+                                    alt={uploadedDoc.originalName}
+                                    onClick={() => setPreviewDoc(uploadedDoc)}
+                                    className="w-full h-24 object-cover rounded-lg border border-black/15 cursor-pointer"
+                                  />
+                                )}
+                              <button
+                                type="button"
+                                onClick={() => setPreviewDoc(uploadedDoc)}
+                                className="w-full text-center py-1.5 px-3 rounded-lg bg-[#123C32] text-[#F7F5EF] text-[11px] font-extrabold hover:bg-[#1B4D3E] cursor-pointer"
+                              >
+                                Click to View Uploaded Document
+                              </button>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-
-                    <div className="p-4 rounded-2xl border border-black/15 bg-[#F7F5EF]/60 dark:bg-black/20 space-y-2">
-                      <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
-                        {adm.doc2Label}
-                      </div>
-                      <input
-                        type="file"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                        aria-label={adm.doc2Label}
-                        onChange={(e) => handleFileUpload(e, 'educational_certificate')}
-                        className="text-xs font-semibold w-full"
-                      />
-                    </div>
-
-                    <div className="p-4 rounded-2xl border border-black/15 bg-[#F7F5EF]/60 dark:bg-black/20 space-y-2">
-                      <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
-                        {adm.doc3Label}
-                      </div>
-                      <input
-                        type="file"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                        aria-label={adm.doc3Label}
-                        onChange={(e) => handleFileUpload(e, 'other_document')}
-                        className="text-xs font-semibold w-full"
-                      />
-                    </div>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -988,6 +1020,68 @@ export function AdmissionsView({
             )}
           </div>
         </form>
+      )}
+
+      {/* In-App Uploaded Document Viewer Modal */}
+      {previewDoc && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#152E26] border-2 border-[#B8A16A] rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col p-5 space-y-4 shadow-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/15 pb-3">
+              <div>
+                <div className="text-xs font-mono font-extrabold text-[#B8A16A]">
+                  {previewDoc.category === 'nic_postal_id'
+                    ? 'NIC / Postal ID'
+                    : previewDoc.category === 'educational_certificate'
+                    ? 'Educational Certificate'
+                    : 'Other Document'}
+                </div>
+                <h3 className="text-base sm:text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                  {previewDoc.originalName} ({(previewDoc.sizeBytes / 1024).toFixed(1)} KB)
+                </h3>
+              </div>
+              <div className="flex items-center gap-2">
+                {previewDoc.fileDataUrl && (
+                  <a
+                    href={previewDoc.fileDataUrl}
+                    download={previewDoc.originalName}
+                    className="px-3.5 py-1.5 rounded-xl bg-[#B8A16A] text-[#123C32] text-xs font-extrabold"
+                  >
+                    Download
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPreviewDoc(null)}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#123C32] text-[#F7F5EF] text-xs font-extrabold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto bg-[#F7F5EF] dark:bg-black/30 rounded-2xl p-4 flex items-center justify-center min-h-[300px]">
+              {previewDoc.fileDataUrl ? (
+                previewDoc.fileDataUrl.startsWith('data:image/') ? (
+                  <img
+                    src={previewDoc.fileDataUrl}
+                    alt={previewDoc.originalName}
+                    className="max-w-full max-h-[65vh] object-contain rounded-xl shadow-md"
+                  />
+                ) : (
+                  <iframe
+                    title={previewDoc.originalName}
+                    src={previewDoc.fileDataUrl}
+                    className="w-full h-[65vh] rounded-xl border-0 bg-white"
+                  />
+                )
+              ) : (
+                <div className="text-center font-bold text-xs text-[#123C32] dark:text-[#F7F5EF] space-y-1">
+                  <div>File Name: {previewDoc.originalName}</div>
+                  <div>Size: {(previewDoc.sizeBytes / 1024).toFixed(1)} KB</div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

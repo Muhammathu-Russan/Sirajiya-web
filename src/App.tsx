@@ -50,6 +50,7 @@ import {
 import { PublicViews } from './components/PublicViews';
 import { AdmissionsView, FeeAndSanthaView, DonationView } from './components/AdmissionsAndFeesViews';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import { pathToTab, tabToPath, applyDocumentSeo } from './utils/seo';
 
 const STORAGE_KEY = 'sirajiyya_cms_portal_state_v4';
 const AUTH_SESSION_KEY = 'sirajiyya_auth_session_v4';
@@ -149,10 +150,15 @@ export default function App() {
   const initialPortal = useMemo(() => loadSavedPortalState(), []);
   const initialAuth = useMemo(() => loadSavedAuthSession(), []);
 
-  // Navigation & Language State (Persisted across page reloads)
+  // Navigation & Language State (Synced with clean crawlable URLs for Google Indexing)
   const [activeTab, setActiveTab] = useState<string>(() => {
-    const savedTab = sessionStorage.getItem('sirajiyya_active_tab');
-    return savedTab || 'home';
+    if (typeof window !== 'undefined') {
+      const pathTab = pathToTab(window.location.pathname);
+      if (window.location.pathname && window.location.pathname !== '/') {
+        return pathTab;
+      }
+    }
+    return 'home';
   });
   const [currentLang, setCurrentLang] = useState<LanguageCode>(() => {
     const saved = localStorage.getItem('sirajiyya_lang');
@@ -168,8 +174,23 @@ export default function App() {
   const navigateToPage = (tabId: string) => {
     setActiveTab(tabId);
     setMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    if (typeof window !== 'undefined') {
+      const targetPath = tabToPath(tabId);
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ tabId }, '', targetPath);
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
   };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setActiveTab(pathToTab(window.location.pathname));
+      setMobileMenuOpen(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // CMS & Institutional State (Synchronously hydrated from localStorage + Server DB)
   const [settings, setSettings] = useState<CollegeSettings>(() => {
@@ -327,7 +348,8 @@ export default function App() {
 
   useEffect(() => {
     sessionStorage.setItem('sirajiyya_active_tab', activeTab);
-  }, [activeTab]);
+    applyDocumentSeo(activeTab, currentLang);
+  }, [activeTab, currentLang]);
 
   useEffect(() => {
     document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
@@ -1358,15 +1380,19 @@ export default function App() {
       <header className="no-print sticky top-0 z-40 bg-white/95 dark:bg-[#122922]/95 backdrop-blur-xl border-b border-[#123C32]/10">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
           {/* Zone 1: Brand Logo & Full College Name (Never Truncated) */}
-          <button
-            type="button"
-            onClick={() => navigateToPage('home')}
+          <a
+            href={tabToPath('home')}
+            onClick={(e) => {
+              e.preventDefault();
+              navigateToPage('home');
+            }}
             className="flex items-center gap-2 sm:gap-3 text-left rtl:text-right shrink-0 cursor-pointer"
           >
             <img
-              src="/assets/aistudio/logo_501c7ab4.png"
-              alt="Sirajiyya Arabic College Logo"
-              referrerPolicy="no-referrer"
+              src="/logo-512.png"
+              alt="Sirajiyya Arabic College Official Logo"
+              width={44}
+              height={44}
               className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl object-contain bg-white p-0.5 border border-[#B8A16A]/40 shadow-sm shrink-0"
             />
             <span
@@ -1378,7 +1404,7 @@ export default function App() {
             >
               {settings.collegeName[currentLang] || settings.collegeName.en}
             </span>
-          </button>
+          </a>
 
           {/* Zone 2: Primary Desktop Navigation Links (Always Visible on PC Desktop lg+) */}
           <nav
@@ -1398,10 +1424,14 @@ export default function App() {
               { id: 'newsEvents', label: t.nav.newsEvents },
               { id: 'contact', label: t.nav.contact }
             ].map((item) => (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => navigateToPage(item.id)}
+                href={tabToPath(item.id)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateToPage(item.id);
+                }}
+                aria-current={activeTab === item.id ? 'page' : undefined}
                 className={`px-2 xl:px-2.5 py-1.5 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === item.id
                     ? 'bg-[#123C32] text-[#F7F5EF] shadow-sm'
@@ -1409,15 +1439,18 @@ export default function App() {
                 }`}
               >
                 {item.label}
-              </button>
+              </a>
             ))}
           </nav>
 
           {/* Zone 3: Donate + Apply CTAs & Mobile Slide Menu Trigger (lg:hidden) */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => navigateToPage('donate')}
+            <a
+              href={tabToPath('donate')}
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToPage('donate');
+              }}
               className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-bold shadow-xs transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'donate'
                   ? 'bg-[#123C32] text-[#B8A16A] ring-2 ring-[#B8A16A]'
@@ -1426,15 +1459,18 @@ export default function App() {
             >
               <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
               <span>{t.nav.donate || 'Donate'}</span>
-            </button>
+            </a>
 
-            <button
-              type="button"
-              onClick={() => navigateToPage('admissions')}
+            <a
+              href={tabToPath('admissions')}
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToPage('admissions');
+              }}
               className="hidden xl:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] shadow-sm transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{t.hero.applyBtn}</span>
-            </button>
+            </a>
 
             <button
               type="button"
@@ -1449,7 +1485,10 @@ export default function App() {
 
         {/* Mobile / Tablet Slide Navigation Drawer (Auto-closes and brings page to front on click) */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-[#F7F5EF] dark:bg-[#122922] border-b border-[#123C32]/15 px-6 py-4 space-y-1.5 shadow-xl">
+          <nav
+            aria-label="Mobile Navigation"
+            className="lg:hidden bg-[#F7F5EF] dark:bg-[#122922] border-b border-[#123C32]/15 px-6 py-4 space-y-1.5 shadow-xl"
+          >
             {[
               { id: 'home', label: t.nav.home },
               { id: 'about', label: t.nav.about },
@@ -1463,10 +1502,14 @@ export default function App() {
               { id: 'contact', label: t.nav.contact },
               { id: 'staff', label: t.nav.staffPortal }
             ].map((item) => (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => navigateToPage(item.id)}
+                href={tabToPath(item.id)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateToPage(item.id);
+                }}
+                aria-current={activeTab === item.id ? 'page' : undefined}
                 className={`block w-full text-left rtl:text-right px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${
                   activeTab === item.id
                     ? 'bg-[#123C32] text-[#F7F5EF]'
@@ -1474,9 +1517,9 @@ export default function App() {
                 }`}
               >
                 {item.label}
-              </button>
+              </a>
             ))}
-          </div>
+          </nav>
         )}
       </header>
 
@@ -1659,9 +1702,10 @@ export default function App() {
             <div className="space-y-3">
               <div className="flex items-center gap-3">
                 <img
-                  src="/assets/aistudio/logo_501c7ab4.png"
-                  alt="Sirajiyya Arabic College Emblem"
-                  referrerPolicy="no-referrer"
+                  src="/logo-512.png"
+                  alt="Sirajiyya Arabic College Official Emblem"
+                  width={48}
+                  height={48}
                   className="w-12 h-12 rounded-xl bg-white p-0.5 object-contain"
                 />
                 <div>
@@ -1682,27 +1726,36 @@ export default function App() {
                 {t.nav.programmes}
               </div>
               <div className="text-white/75 font-bold space-y-1.5 flex flex-col items-start">
-                <button
-                  type="button"
-                  onClick={() => navigateToPage('programmes')}
+                <a
+                  href={tabToPath('programmes')}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateToPage('programmes');
+                  }}
                   className="hover:text-white text-left rtl:text-right cursor-pointer"
                 >
                   {programmes[0]?.name[currentLang] || programmes[0]?.name.en}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateToPage('programmes')}
+                </a>
+                <a
+                  href={tabToPath('programmes')}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateToPage('programmes');
+                  }}
                   className="hover:text-white text-left rtl:text-right cursor-pointer"
                 >
                   {programmes[1]?.name[currentLang] || programmes[1]?.name.en}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateToPage('library')}
+                </a>
+                <a
+                  href={tabToPath('library')}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateToPage('library');
+                  }}
                   className="hover:text-white text-left rtl:text-right cursor-pointer"
                 >
                   {t.nav.library}
-                </button>
+                </a>
               </div>
             </div>
 
@@ -1712,34 +1765,56 @@ export default function App() {
                 {t.footer.treasuryHeading}
               </div>
               <div className="text-white/75 font-bold space-y-1.5 flex flex-col items-start">
-                <button
-                  type="button"
-                  onClick={() => navigateToPage('admissions')}
+                <a
+                  href={tabToPath('admissions')}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateToPage('admissions');
+                  }}
                   className="hover:text-white cursor-pointer"
                 >
                   {t.nav.admissions}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateToPage('fees')}
+                </a>
+                <a
+                  href={tabToPath('fees')}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateToPage('fees');
+                  }}
                   className="hover:text-white cursor-pointer"
                 >
                   {t.nav.fees}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateToPage('donate')}
+                </a>
+                <a
+                  href={tabToPath('donate')}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateToPage('donate');
+                  }}
                   className="hover:text-white text-[#B8A16A] cursor-pointer"
                 >
                   {t.nav.donate || 'Donate'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateToPage('masoora')}
+                </a>
+                <a
+                  href={tabToPath('masoora')}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateToPage('masoora');
+                  }}
                   className="hover:text-white cursor-pointer"
                 >
                   {t.nav.masoora}
-                </button>
+                </a>
+                <a
+                  href={tabToPath('contact')}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateToPage('contact');
+                  }}
+                  className="hover:text-white cursor-pointer"
+                >
+                  {t.nav.contact}
+                </a>
               </div>
             </div>
 

@@ -10,6 +10,7 @@ import {
   INITIAL_NEWS,
   type StaffAccount
 } from './src/data/initialTranslationsAndData';
+import { injectRouteSeoIntoHtml } from './src/utils/seo';
 
 const SHARED_SERVER_DIR = '/var/lib/sirajiyya';
 const DATA_DIR = fs.existsSync(SHARED_SERVER_DIR)
@@ -502,7 +503,7 @@ async function startServer() {
     res.status(400).json({ ok: false });
   });
 
-  // Mount Vite or Static Dist
+  // Mount Vite or Static Dist with Per-Route SEO Meta Injection for Googlebot
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -511,9 +512,23 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    app.use(
+      express.static(distPath, {
+        index: false,
+        maxAge: '1d'
+      })
+    );
+    app.get('*', (req, res) => {
+      try {
+        const indexPath = path.join(distPath, 'index.html');
+        const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+        const seoHtml = injectRouteSeoIntoHtml(rawHtml, req.path);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
+        res.send(seoHtml);
+      } catch {
+        res.sendFile(path.join(distPath, 'index.html'));
+      }
     });
   }
 

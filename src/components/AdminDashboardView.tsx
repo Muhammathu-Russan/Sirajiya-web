@@ -325,6 +325,8 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
   const [newStFee, setNewStFee] = useState('4500');
   const [newStOpeningDue, setNewStOpeningDue] = useState('0');
   const [newStPaidMonth, setNewStPaidMonth] = useState('2026-11');
+  const [newStDocs, setNewStDocs] = useState<UploadedDocumentMeta[]>([]);
+  const [showMoreStudentFields, setShowMoreStudentFields] = useState(false);
 
   // Admin Fee Recording & Billing State
   const [feeStudentId, setFeeStudentId] = useState('');
@@ -1034,12 +1036,31 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     </thead>
                     <tbody className="divide-y divide-black/10 font-bold">
                       {applications.map((app) => (
-                        <tr key={app.id}>
+                        <tr
+                          key={app.id}
+                          className="hover:bg-[#F7F5EF]/70 dark:hover:bg-white/5 transition-colors"
+                        >
                           <td className="py-3 px-3 font-mono font-extrabold text-[#123C32] dark:text-[#B8A16A]">
-                            {app.referenceNumber}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedApp(app)}
+                              className="underline hover:text-[#B8A16A] cursor-pointer text-left"
+                            >
+                              {app.referenceNumber}
+                            </button>
                           </td>
-                          <td className="py-3 px-3 font-extrabold">{app.fullName}</td>
-                          <td className="py-3 px-3">{app.preferredSection}</td>
+                          <td className="py-3 px-3 font-extrabold">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedApp(app)}
+                              className="hover:underline text-[#123C32] dark:text-[#F7F5EF] cursor-pointer text-left"
+                            >
+                              {app.fullName}
+                            </button>
+                          </td>
+                          <td className="py-3 px-3">
+                            {app.preferredSection === 'Hifl' ? 'Hifl (Hifz)' : 'Kitab (Shareeah)'}
+                          </td>
                           <td className="py-3 px-3 font-mono">{app.age}</td>
                           <td className="py-3 px-3 font-extrabold text-emerald-800 dark:text-emerald-400">
                             {app.status}
@@ -1060,10 +1081,10 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                                       });
                                     }}
                                     className="px-2.5 py-1 rounded-lg bg-[#F7F5EF] hover:bg-[#123C32] hover:text-[#F7F5EF] text-[#123C32] border border-[#123C32]/25 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors"
-                                    title={`View ${doc.category}: ${doc.originalName}`}
+                                    title={`Click to View ${formatDocCategory(doc.category)}: ${doc.originalName}`}
                                   >
                                     <Eye className="w-3 h-3 text-[#B8A16A]" />
-                                    <span>{doc.category}</span>
+                                    <span>{formatDocCategory(doc.category)}</span>
                                   </button>
                                 ))}
                               </div>
@@ -1078,9 +1099,10 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             <button
                               type="button"
                               onClick={() => setSelectedApp(app)}
-                              className="px-3 py-1.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold cursor-pointer"
+                              className="px-3 py-1.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold cursor-pointer flex items-center gap-1"
                             >
-                              Manage & View Docs
+                              <Eye className="w-3.5 h-3.5 text-[#B8A16A]" />
+                              <span>View Details & Uploads</span>
                             </button>
                           </td>
                         </tr>
@@ -1099,7 +1121,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                         {selectedApp.referenceNumber} • NIC/Postal: {appNicMap[selectedApp.id] || selectedApp.referenceNumber}
                       </div>
                       <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                        {selectedApp.fullName} ({selectedApp.preferredSection})
+                        {selectedApp.fullName} ({selectedApp.preferredSection === 'Hifl' ? 'Hifl / Hifz' : 'Kitab / Shareeah'})
                       </h3>
                     </div>
                     <button
@@ -1111,7 +1133,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white dark:bg-[#152E26] p-4 rounded-xl border border-black/10">
                     <div><strong>DOB & Age:</strong> {selectedApp.dob} ({selectedApp.age} yrs)</div>
                     <div><strong>Address:</strong> {selectedApp.permanentAddress}</div>
                     <div><strong>Education:</strong> {selectedApp.educationalQualifications}</div>
@@ -1124,10 +1146,10 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] flex items-center gap-1.5">
                         <FileText className="w-4 h-4 text-[#B8A16A]" />
-                        <span>Applicant Uploaded Documents ({selectedApp.documents.length})</span>
+                        <span>Applicant Uploaded Documents ({selectedApp.documents.length}) — Click Any File to View</span>
                       </div>
                       <span className="text-[11px] font-bold text-[#171917]/65 dark:text-white/65">
-                        Click "View Full Screen" to inspect or "Download" to save
+                        Click card or "View Full Screen" to open document
                       </span>
                     </div>
 
@@ -1140,12 +1162,20 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                         {selectedApp.documents.map((doc) => (
                           <div
                             key={doc.id}
-                            className="p-3.5 rounded-xl bg-[#F7F5EF] dark:bg-black/25 border border-[#B8A16A]/50 flex flex-col justify-between gap-3"
+                            onClick={() => {
+                              setDocViewerFullScreen(true);
+                              setViewingDocObject({
+                                doc,
+                                studentName: selectedApp.fullName,
+                                studentRef: selectedApp.referenceNumber
+                              });
+                            }}
+                            className="p-3.5 rounded-xl bg-[#F7F5EF] dark:bg-black/25 border-2 border-[#B8A16A]/60 hover:border-[#123C32] flex flex-col justify-between gap-3 cursor-pointer transition-all hover:shadow-md"
                           >
                             <div className="space-y-1.5">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="px-2 py-0.5 rounded-md bg-[#123C32] text-[#B8A16A] font-extrabold text-[10px] uppercase">
-                                  {doc.category}
+                                  {formatDocCategory(doc.category)}
                                 </span>
                                 <span className="font-mono text-[10px] text-black/60 dark:text-white/60">
                                   {(doc.sizeBytes / 1024).toFixed(1)} KB
@@ -1158,15 +1188,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                                 <img
                                   src={doc.fileDataUrl}
                                   alt={doc.originalName}
-                                  onClick={() => {
-                                    setDocViewerFullScreen(true);
-                                    setViewingDocObject({
-                                      doc,
-                                      studentName: selectedApp.fullName,
-                                      studentRef: selectedApp.referenceNumber
-                                    });
-                                  }}
-                                  className="w-full h-28 object-cover rounded-lg border border-black/15 cursor-pointer hover:opacity-90"
+                                  className="w-full h-28 object-cover rounded-lg border border-black/15 hover:opacity-90"
                                 />
                               )}
                             </div>
@@ -1174,7 +1196,8 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             <div className="flex items-center gap-2 pt-1">
                               <button
                                 type="button"
-                                onClick={() => {
+                                onClick={(e) => {
+                                  e.stopPropagation();
                                   logAdminAction('Viewed Private Document', doc.storedPrivateName);
                                   setViewingPrivateDoc(
                                     `Verified Document: ${doc.originalName} (${doc.mimeType}, ${(doc.sizeBytes / 1024).toFixed(1)} KB)`
@@ -1189,11 +1212,14 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                                 className="flex-1 px-3 py-1.5 rounded-lg bg-[#123C32] text-[#F7F5EF] hover:bg-[#1B4D3E] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer"
                               >
                                 <Eye className="w-3.5 h-3.5 text-[#B8A16A]" />
-                                <span>View Full Screen</span>
+                                <span>Click to View</span>
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleDownloadStudentDoc(doc, selectedApp.fullName)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDownloadStudentDoc(doc, selectedApp.fullName);
+                                }}
                                 className="px-2.5 py-1.5 rounded-lg border border-[#123C32]/30 text-[#123C32] dark:text-[#F7F5EF] hover:bg-[#123C32]/10 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"
                                 title="Download Document"
                               >
@@ -1336,16 +1362,16 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
             </div>
           )}
 
-          {/* MODULE 4: COMPLETE STUDENT RECORDS MANAGEMENT (CRM) */}
+          {/* MODULE 4: SIMPLE & EASY STUDENT RECORDS + CLICKABLE UPLOADED DOCUMENTS */}
           {activeModule === 'students' && (
             <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-6 text-xs">
               <div className="flex flex-wrap justify-between items-center gap-3">
                 <div>
                   <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                    4. Permanent Student Registry & Records ({students.length})
+                    4. Student Records & Uploaded Documents ({students.length})
                   </h2>
                   <p className="font-bold text-[#171917]/75 dark:text-white/75">
-                    Maintain complete student profiles, guardian contacts, programme section, monthly fee, and balance history.
+                    Click any student name or uploaded document badge to view their full details, NIC/certificates, and fee history.
                   </p>
                 </div>
                 <button
@@ -1371,14 +1397,14 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       ])
                     )
                   }
-                  className="px-4 py-2 rounded-xl border-2 border-[#123C32]/25 font-extrabold flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl border-2 border-[#123C32]/25 font-extrabold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Export Students CSV</span>
+                  <span>Export CSV</span>
                 </button>
               </div>
 
-              {/* Complete Add Student Form */}
+              {/* Simple & Easy Quick Add Student Form (With Direct Document Upload) */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1409,6 +1435,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     totalPaidLkr: 0,
                     paidThroughMonth: newStPaidMonth || '2026-11',
                     enrolledAt: new Date().toISOString().slice(0, 10),
+                    documents: newStDocs,
                     status: 'Active'
                   };
                   onSaveStudent(st);
@@ -1418,16 +1445,27 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   setNewStGuardian('');
                   setNewStPhone('');
                   setNewStWhatsapp('');
+                  setNewStDocs([]);
                 }}
                 className="p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/15 space-y-3"
               >
-                <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] flex items-center gap-1.5">
-                  <PlusCircle className="w-4 h-4 text-[#B8A16A]" />
-                  <span>Enrol / Add Student Record</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] flex items-center gap-1.5">
+                    <PlusCircle className="w-4 h-4 text-[#B8A16A]" />
+                    <span>Quick Add Student</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowMoreStudentFields((p) => !p)}
+                    className="text-xs font-extrabold text-[#123C32] dark:text-[#B8A16A] underline cursor-pointer"
+                  >
+                    {showMoreStudentFields ? 'Hide Extra Fields' : '+ More Fields (DOB, Address, Custom ID)'}
+                  </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-extrabold mb-1">Full Name *</label>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-extrabold mb-1">Student Full Name *</label>
                     <input
                       type="text"
                       required
@@ -1438,23 +1476,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-extrabold mb-1">NIC or Postal ID *</label>
+                    <label className="block text-[11px] font-extrabold mb-1">NIC / Postal ID *</label>
                     <input
                       type="text"
                       required
                       value={newStNic}
                       onChange={(e) => setNewStNic(e.target.value)}
-                      placeholder="NIC / Postal ID"
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-extrabold mb-1">Student ID (Optional Auto)</label>
-                    <input
-                      type="text"
-                      value={newStId}
-                      onChange={(e) => setNewStId(e.target.value)}
-                      placeholder="Auto: SAC-HIFL-..."
+                      placeholder="NIC or Postal ID"
                       className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
                     />
                   </div>
@@ -1474,36 +1502,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-extrabold mb-1">Date of Birth</label>
-                    <input
-                      type="date"
-                      value={newStDob}
-                      onChange={(e) => setNewStDob(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-extrabold mb-1">Permanent Address</label>
-                    <input
-                      type="text"
-                      value={newStAddress}
-                      onChange={(e) => setNewStAddress(e.target.value)}
-                      placeholder="Address"
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-extrabold mb-1">Guardian Name</label>
-                    <input
-                      type="text"
-                      value={newStGuardian}
-                      onChange={(e) => setNewStGuardian(e.target.value)}
-                      placeholder="Father / Guardian Name"
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-extrabold mb-1">Phone / WhatsApp</label>
+                    <label className="block text-[11px] font-extrabold mb-1">Guardian Phone</label>
                     <input
                       type="text"
                       value={newStPhone}
@@ -1524,42 +1523,129 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-extrabold mb-1">Opening Arrears Due (LKR)</label>
-                    <input
-                      type="number"
-                      value={newStOpeningDue}
-                      onChange={(e) => setNewStOpeningDue(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
-                    />
+                </div>
+
+                {showMoreStudentFields && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-2 border-t border-black/10">
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Father / Guardian Name</label>
+                      <input
+                        type="text"
+                        value={newStGuardian}
+                        onChange={(e) => setNewStGuardian(e.target.value)}
+                        placeholder="Guardian Name"
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Date of Birth</label>
+                      <input
+                        type="date"
+                        value={newStDob}
+                        onChange={(e) => setNewStDob(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Permanent Address</label>
+                      <input
+                        type="text"
+                        value={newStAddress}
+                        onChange={(e) => setNewStAddress(e.target.value)}
+                        placeholder="Address"
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Custom Student ID</label>
+                      <input
+                        type="text"
+                        value={newStId}
+                        onChange={(e) => setNewStId(e.target.value)}
+                        placeholder="Auto if empty"
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-extrabold mb-1">Opening Arrears (LKR)</label>
+                      <input
+                        type="number"
+                        value={newStOpeningDue}
+                        onChange={(e) => setNewStOpeningDue(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-extrabold mb-1">Paid Through Month</label>
-                    <input
-                      type="month"
-                      value={newStPaidMonth}
-                      onChange={(e) => setNewStPaidMonth(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
-                    />
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-black/10">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-black/20 font-extrabold text-[11px] text-[#123C32] cursor-pointer">
+                      <FileText className="w-3.5 h-3.5 text-[#B8A16A]" />
+                      <span>Upload Student Document (NIC / Certificate):</span>
+                      <input
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const dataUrl = typeof reader.result === 'string' ? reader.result : undefined;
+                            const docMeta: UploadedDocumentMeta = {
+                              id: `doc-${Date.now()}`,
+                              originalName: file.name,
+                              storedPrivateName: `private_doc_${Date.now()}_${file.name}`,
+                              mimeType: file.type || 'application/pdf',
+                              sizeBytes: file.size,
+                              category: 'nic_postal_id',
+                              uploadedAt: new Date().toISOString(),
+                              fileDataUrl: dataUrl
+                            };
+                            setNewStDocs((prev) => [...prev, docMeta]);
+                            triggerToast(`Attached ${file.name} ✓`);
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                        className="text-[11px] font-bold w-48"
+                      />
+                    </label>
+                    {newStDocs.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => {
+                          setDocViewerFullScreen(true);
+                          setViewingDocObject({
+                            doc: d,
+                            studentName: newStName || 'New Student',
+                            studentRef: 'NEW'
+                          });
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-950 font-extrabold text-[11px] flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>✓ {d.originalName} (Click to View)</span>
+                      </button>
+                    ))}
                   </div>
-                  <div className="flex items-end">
-                    <button
-                      type="submit"
-                      className="w-full py-2.5 px-4 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
-                    >
-                      + Save Student Record
-                    </button>
-                  </div>
+
+                  <button
+                    type="submit"
+                    className="py-2.5 px-6 rounded-xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold cursor-pointer shadow-sm"
+                  >
+                    + Save Student
+                  </button>
                 </div>
               </form>
 
-              {/* Search & Filter Bar */}
+              {/* Simple Search & Filter Bar */}
               <div className="flex flex-wrap gap-3 items-center justify-between">
                 <input
                   type="text"
                   value={studentSearch}
                   onChange={(e) => setStudentSearch(e.target.value)}
-                  placeholder="Search by Student ID, Name, NIC, or Phone..."
+                  placeholder="Search Student Name, ID, NIC, or Phone..."
                   className="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl border border-black/25 bg-[#F7F5EF]/60 font-bold"
                 />
                 <select
@@ -1577,51 +1663,75 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   className="px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
                 >
                   <option value="ALL">All Fee Statuses</option>
-                  <option value="ARREARS">Has Arrears (Due &gt; 0)</option>
-                  <option value="CLEAR">No Arrears / Advance Paid</option>
+                  <option value="ARREARS">Has Fee Due</option>
+                  <option value="CLEAR">Paid / Clear</option>
                 </select>
               </div>
 
               {filteredStudents.length === 0 ? (
                 <div className="p-8 text-center font-bold text-black/60 bg-[#F7F5EF]/40 rounded-2xl">
-                  No student records match the current filter. Enrol a student above or mark an applicant as "Selected" in Module 2.
+                  No student records found. Add a student above or select an applicant in Module 2.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left rtl:text-right">
                     <thead className="bg-[#123C32]/10 text-[#123C32] font-extrabold border-b border-black/15">
                       <tr>
-                        <th className="py-2.5 px-3">Student ID</th>
-                        <th className="py-2.5 px-3">Full Name</th>
-                        <th className="py-2.5 px-3">NIC / Postal</th>
+                        <th className="py-2.5 px-3">Student (Click to View)</th>
                         <th className="py-2.5 px-3">Section</th>
                         <th className="py-2.5 px-3">Guardian & Phone</th>
-                        <th className="py-2.5 px-3">Monthly Fee</th>
-                        <th className="py-2.5 px-3">Arrears Due</th>
-                        <th className="py-2.5 px-3">Documents</th>
-                        <th className="py-2.5 px-3">Actions</th>
+                        <th className="py-2.5 px-3">Fee Status</th>
+                        <th className="py-2.5 px-3">Uploaded Documents (Click to View)</th>
+                        <th className="py-2.5 px-3">Quick Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-black/10 font-bold">
                       {filteredStudents.map((st) => {
                         const stDocs = getStudentDocuments(st);
                         return (
-                          <tr key={st.studentId}>
-                            <td className="py-2.5 px-3 font-mono font-extrabold text-[#123C32]">{st.studentId}</td>
-                            <td className="py-2.5 px-3 font-extrabold">{st.fullName}</td>
-                            <td className="py-2.5 px-3 font-mono">{st.nicOrPostalId}</td>
-                            <td className="py-2.5 px-3">{st.programme}</td>
+                          <tr
+                            key={st.studentId}
+                            className="hover:bg-[#F7F5EF]/70 dark:hover:bg-white/5 transition-colors"
+                          >
+                            <td className="py-2.5 px-3">
+                              <button
+                                type="button"
+                                onClick={() => setEditingStudent({ ...st })}
+                                className="text-left group cursor-pointer"
+                              >
+                                <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] group-hover:underline">
+                                  {st.fullName}
+                                </div>
+                                <div className="font-mono text-[11px] text-[#B8A16A] font-extrabold">
+                                  {st.studentId} • NIC: {st.nicOrPostalId}
+                                </div>
+                              </button>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="px-2.5 py-1 rounded-lg bg-[#123C32]/10 text-[#123C32] dark:text-[#B8A16A] font-extrabold text-[11px]">
+                                {st.programme === 'Hifl' ? 'Hifl (Hifz)' : 'Kitab (Shareeah)'}
+                              </span>
+                            </td>
                             <td className="py-2.5 px-3">
                               <div>{st.guardianName}</div>
-                              <div className="font-mono text-[11px] text-black/65">{st.telephone}</div>
+                              <div className="font-mono text-[11px] text-black/65 dark:text-white/65">
+                                {st.telephone}
+                              </div>
                             </td>
-                            <td className="py-2.5 px-3 font-mono">LKR {st.monthlyFeeLkr.toLocaleString()}</td>
-                            <td className="py-2.5 px-3 font-mono font-extrabold text-amber-800">
-                              LKR {st.outstandingBalanceLkr.toLocaleString()}
+                            <td className="py-2.5 px-3">
+                              {st.outstandingBalanceLkr > 0 ? (
+                                <span className="inline-block px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-mono font-extrabold text-[11px]">
+                                  Due: LKR {st.outstandingBalanceLkr.toLocaleString()}
+                                </span>
+                              ) : (
+                                <span className="inline-block px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-mono font-extrabold text-[11px]">
+                                  ✓ Clear (Fee: {st.monthlyFeeLkr.toLocaleString()})
+                                </span>
+                              )}
                             </td>
                             <td className="py-2.5 px-3">
                               {stDocs.length > 0 ? (
-                                <div className="flex flex-wrap gap-1">
+                                <div className="flex flex-wrap gap-1.5">
                                   {stDocs.map((doc) => (
                                     <button
                                       key={doc.id}
@@ -1634,10 +1744,11 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                                           studentRef: st.studentId
                                         });
                                       }}
-                                      className="px-2 py-1 rounded-lg bg-[#F7F5EF] hover:bg-[#123C32] hover:text-[#F7F5EF] text-[#123C32] border border-[#123C32]/25 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
+                                      className="px-2.5 py-1 rounded-lg bg-[#F7F5EF] hover:bg-[#123C32] hover:text-[#F7F5EF] text-[#123C32] border border-[#123C32]/30 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer transition-colors"
+                                      title={`Click to view ${doc.originalName}`}
                                     >
                                       <Eye className="w-3 h-3 text-[#B8A16A]" />
-                                      <span>{doc.category}</span>
+                                      <span>{formatDocCategory(doc.category)}</span>
                                     </button>
                                   ))}
                                 </div>
@@ -1645,29 +1756,43 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                                 <button
                                   type="button"
                                   onClick={() => setEditingStudent({ ...st })}
-                                  className="text-[11px] font-bold text-[#123C32] underline cursor-pointer"
+                                  className="px-2.5 py-1 rounded-lg border border-dashed border-[#123C32]/40 text-[#123C32] dark:text-[#B8A16A] text-[11px] font-extrabold hover:bg-[#123C32]/10 cursor-pointer"
                                 >
-                                  + Attach Docs
+                                  + Upload Document
                                 </button>
                               )}
                             </td>
-                            <td className="py-2.5 px-3 flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setEditingStudent({ ...st })}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#123C32] text-[#F7F5EF] font-extrabold flex items-center gap-1 cursor-pointer"
-                              >
-                                <Edit3 className="w-3 h-3" />
-                                <span>Edit / Docs</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onDeleteStudent(st.studentId)}
-                                className="p-1.5 rounded-lg text-red-700 hover:bg-red-50 cursor-pointer"
-                                title="Remove Student"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                            <td className="py-2.5 px-3">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingStudent({ ...st })}
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#123C32] text-[#F7F5EF] font-extrabold flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Eye className="w-3 h-3 text-[#B8A16A]" />
+                                  <span>Details & Docs</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setFeeManualMode(false);
+                                    setFeeStudentId(st.studentId);
+                                    setFeeAmount(String(st.outstandingBalanceLkr || st.monthlyFeeLkr));
+                                    setActiveModule('fees');
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold cursor-pointer"
+                                >
+                                  Pay Fee
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteStudent(st.studentId)}
+                                  className="p-1.5 rounded-lg text-red-700 hover:bg-red-50 cursor-pointer"
+                                  title="Remove Student"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1677,27 +1802,160 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                 </div>
               )}
 
-              {/* Edit Student & Individual Ledger Modal */}
+              {/* Student Details, Uploaded Documents & Individual Fee History Modal */}
               {editingStudent && (
-                <div className="p-6 rounded-2xl bg-[#F7F5EF] dark:bg-black/30 border-2 border-[#B8A16A] space-y-4">
-                  <div className="flex justify-between items-center border-b border-black/15 pb-3">
+                <div className="p-6 rounded-2xl bg-[#F7F5EF] dark:bg-black/30 border-2 border-[#B8A16A] space-y-5">
+                  <div className="flex flex-wrap justify-between items-center gap-2 border-b border-black/15 pb-3">
                     <div>
                       <div className="font-mono text-xs text-[#B8A16A] font-extrabold">
-                        Editing Student Record: {editingStudent.studentId}
+                        Student Profile & Uploaded Files • {editingStudent.studentId}
                       </div>
                       <h3 className="text-lg font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                        {editingStudent.fullName}
+                        {editingStudent.fullName} ({editingStudent.programme === 'Hifl' ? 'Hifl / Hifz' : 'Kitab / Shareeah'})
                       </h3>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setEditingStudent(null)}
-                      className="px-3 py-1 rounded-lg border border-black/20 font-extrabold"
-                    >
-                      Close
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const payAmt = editingStudent.outstandingBalanceLkr || editingStudent.monthlyFeeLkr;
+                          const inv = onRecordStudentFeePayment({
+                            studentId: editingStudent.studentId,
+                            amountLkr: payAmt,
+                            method: 'Manual Cash Receipt'
+                          });
+                          if (inv) {
+                            setSelectedInvoice(inv);
+                          }
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold cursor-pointer"
+                      >
+                        1-Click Record Fee (LKR {(editingStudent.outstandingBalanceLkr || editingStudent.monthlyFeeLkr).toLocaleString()})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingStudent(null)}
+                        className="px-3 py-1.5 rounded-xl border border-black/20 bg-white font-extrabold cursor-pointer"
+                      >
+                        Close
+                      </button>
+                    </div>
                   </div>
 
+                  {/* 1. Student Uploaded Documents — Click Any Card to View Full Screen */}
+                  <div className="p-4 rounded-2xl bg-white dark:bg-[#152E26] border-2 border-[#123C32]/20 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] flex items-center gap-1.5">
+                        <FileText className="w-4 h-4 text-[#B8A16A]" />
+                        <span>
+                          Uploaded Student Documents ({getStudentDocuments(editingStudent).length}) — Click Any File to View
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-400">
+                        Click any document card below to open in Full-Screen Viewer
+                      </span>
+                    </div>
+
+                    {(() => {
+                      const docs = getStudentDocuments(editingStudent);
+                      return docs.length === 0 ? (
+                        <div className="p-3 rounded-xl bg-[#F7F5EF] text-black/60 font-bold">
+                          No documents uploaded for this student yet. Use the upload boxes below to attach NIC, Educational Certificate, or Other Document.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          {docs.map((doc) => (
+                            <div
+                              key={doc.id}
+                              onClick={() => {
+                                setDocViewerFullScreen(true);
+                                setViewingDocObject({
+                                  doc,
+                                  studentName: editingStudent.fullName,
+                                  studentRef: editingStudent.studentId
+                                });
+                              }}
+                              className="p-3.5 rounded-xl bg-[#F7F5EF] dark:bg-black/25 border-2 border-[#B8A16A]/60 hover:border-[#123C32] flex flex-col justify-between gap-2.5 cursor-pointer transition-all hover:shadow-md"
+                            >
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="px-2 py-0.5 rounded bg-[#123C32] text-[#B8A16A] text-[10px] font-extrabold">
+                                    {formatDocCategory(doc.category)}
+                                  </span>
+                                  <span className="font-mono text-[10px] text-black/60">
+                                    {(doc.sizeBytes / 1024).toFixed(1)} KB
+                                  </span>
+                                </div>
+                                <div className="font-mono font-extrabold text-xs text-[#123C32] dark:text-[#F7F5EF] truncate">
+                                  {doc.originalName}
+                                </div>
+                                {doc.fileDataUrl && doc.fileDataUrl.startsWith('data:image/') && (
+                                  <img
+                                    src={doc.fileDataUrl}
+                                    alt={doc.originalName}
+                                    className="w-full h-28 object-cover rounded-lg border border-black/15"
+                                  />
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDocViewerFullScreen(true);
+                                    setViewingDocObject({
+                                      doc,
+                                      studentName: editingStudent.fullName,
+                                      studentRef: editingStudent.studentId
+                                    });
+                                  }}
+                                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#123C32] text-[#F7F5EF] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                                >
+                                  <Eye className="w-3.5 h-3.5 text-[#B8A16A]" />
+                                  <span>Click to View</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDownloadStudentDoc(doc, editingStudent.fullName);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg border border-[#123C32]/30 text-[#123C32] dark:text-[#F7F5EF] text-[11px] font-extrabold cursor-pointer"
+                                  title="Download"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-black/10">
+                      {(
+                        [
+                          'nic_postal_id',
+                          'educational_certificate',
+                          'other_document'
+                        ] as UploadedDocumentMeta['category'][]
+                      ).map((cat) => (
+                        <div key={cat} className="p-2.5 rounded-xl bg-[#F7F5EF] border border-black/15">
+                          <label className="block text-[11px] font-extrabold text-[#123C32] mb-1">
+                            + Upload / Replace {formatDocCategory(cat)}
+                          </label>
+                          <input
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
+                            onChange={(e) => handleStaffAttachDocToStudent(e, cat, editingStudent)}
+                            className="text-[11px] font-bold w-full"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 2. Student Profile Details (Simple & Editable) */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-[11px] font-extrabold mb-1">Full Name</label>
@@ -1722,7 +1980,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-extrabold mb-1">Programme Section</label>
+                      <label className="block text-[11px] font-extrabold mb-1">Section</label>
                       <select
                         value={editingStudent.programme}
                         onChange={(e) =>
@@ -1795,7 +2053,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-extrabold mb-1">Outstanding Arrears (LKR)</label>
+                      <label className="block text-[11px] font-extrabold mb-1">Fee Due / Arrears (LKR)</label>
                       <input
                         type="number"
                         value={editingStudent.outstandingBalanceLkr}
@@ -1824,115 +2082,6 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     </div>
                   </div>
 
-                  {/* Student Uploaded Documents & Staff Attachment Section */}
-                  <div className="p-4 rounded-2xl bg-white dark:bg-[#152E26] border border-[#123C32]/20 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF] flex items-center gap-1.5">
-                        <FileText className="w-4 h-4 text-[#B8A16A]" />
-                        <span>
-                          Student Documents (NIC / Postal ID, Educational Certificates & Files)
-                        </span>
-                      </div>
-                      <span className="text-[11px] font-bold text-black/60 dark:text-white/60">
-                        Accessible for Full-Screen Viewing & Download
-                      </span>
-                    </div>
-
-                    {(() => {
-                      const docs = getStudentDocuments(editingStudent);
-                      return docs.length === 0 ? (
-                        <div className="p-3 rounded-xl bg-[#F7F5EF] text-black/60 font-bold">
-                          No documents attached to this student yet. Use the upload boxes below to attach NIC, Educational Certificate, or Other Document.
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          {docs.map((doc) => (
-                            <div
-                              key={doc.id}
-                              className="p-3 rounded-xl bg-[#F7F5EF] dark:bg-black/25 border border-[#B8A16A]/50 flex flex-col justify-between gap-2.5"
-                            >
-                              <div className="space-y-1">
-                                <div className="flex items-center justify-between gap-1">
-                                  <span className="px-2 py-0.5 rounded bg-[#123C32] text-[#B8A16A] text-[10px] font-extrabold">
-                                    {doc.category}
-                                  </span>
-                                  <span className="font-mono text-[10px] text-black/60">
-                                    {(doc.sizeBytes / 1024).toFixed(1)} KB
-                                  </span>
-                                </div>
-                                <div className="font-mono font-extrabold text-xs text-[#123C32] dark:text-[#F7F5EF] truncate">
-                                  {doc.originalName}
-                                </div>
-                                {doc.fileDataUrl && doc.fileDataUrl.startsWith('data:image/') && (
-                                  <img
-                                    src={doc.fileDataUrl}
-                                    alt={doc.originalName}
-                                    onClick={() => {
-                                      setDocViewerFullScreen(true);
-                                      setViewingDocObject({
-                                        doc,
-                                        studentName: editingStudent.fullName,
-                                        studentRef: editingStudent.studentId
-                                      });
-                                    }}
-                                    className="w-full h-24 object-cover rounded-lg border border-black/15 cursor-pointer"
-                                  />
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setDocViewerFullScreen(true);
-                                    setViewingDocObject({
-                                      doc,
-                                      studentName: editingStudent.fullName,
-                                      studentRef: editingStudent.studentId
-                                    });
-                                  }}
-                                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#123C32] text-[#F7F5EF] text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer"
-                                >
-                                  <Eye className="w-3.5 h-3.5 text-[#B8A16A]" />
-                                  <span>View Full Screen</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDownloadStudentDoc(doc, editingStudent.fullName)}
-                                  className="px-2.5 py-1.5 rounded-lg border border-[#123C32]/30 text-[#123C32] dark:text-[#F7F5EF] text-[11px] font-extrabold cursor-pointer"
-                                  title="Download"
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    })()}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-black/10">
-                      {(
-                        [
-                          'nic_postal_id',
-                          'educational_certificate',
-                          'other_document'
-                        ] as UploadedDocumentMeta['category'][]
-                      ).map((cat) => (
-                        <div key={cat} className="p-2.5 rounded-xl bg-[#F7F5EF] border border-black/15">
-                          <label className="block text-[11px] font-extrabold text-[#123C32] mb-1">
-                            Upload / Replace {formatDocCategory(cat)}
-                          </label>
-                          <input
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
-                            onChange={(e) => handleStaffAttachDocToStudent(e, cat, editingStudent)}
-                            className="text-[11px] font-bold w-full"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
                   <div className="flex justify-end gap-2 pt-2">
                     <button
                       type="button"
@@ -1940,9 +2089,9 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                         onSaveStudent(editingStudent);
                         setEditingStudent(null);
                       }}
-                      className="px-5 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold cursor-pointer"
+                      className="px-6 py-2.5 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold cursor-pointer shadow-sm"
                     >
-                      Save Updated Student Record
+                      Save Student Changes
                     </button>
                   </div>
                 </div>
@@ -1950,81 +2099,31 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
             </div>
           )}
 
-          {/* MODULE 5: STUDENT FEES, MONTHLY BILLING & ARREARS */}
+          {/* MODULE 5: SIMPLE & EASY STUDENT FEES ("STUDENT FEEZ") */}
           {activeModule === 'fees' && (
             <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-6 text-xs">
-              <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                5. Student Fee Structure, Monthly Billing & Payment Recording
-              </h2>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 space-y-2 border border-black/10">
-                  <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
-                    Default Hifl (Hifz) Monthly Fee (LKR)
-                  </label>
-                  <input
-                    type="number"
-                    value={settings.programmeFees.Hifl}
-                    onChange={(e) =>
-                      setSettings((s) => ({
-                        ...s,
-                        programmeFees: { ...s.programmeFees, Hifl: Number(e.target.value) || 0 }
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
-                  />
-                </div>
-
-                <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 space-y-2 border border-black/10">
-                  <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
-                    Default Kitab (Shareeah) Monthly Fee (LKR)
-                  </label>
-                  <input
-                    type="number"
-                    value={settings.programmeFees.Shareeah}
-                    onChange={(e) =>
-                      setSettings((s) => ({
-                        ...s,
-                        programmeFees: { ...s.programmeFees, Shareeah: Number(e.target.value) || 0 }
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
-                  />
-                </div>
-
-                <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/20 space-y-2 border border-black/10">
-                  <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
-                    Monthly Fee Billing Cycle
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="month"
-                      value={billingMonthInput}
-                      onChange={(e) => setBillingMonthInput(e.target.value)}
-                      className="flex-1 px-2.5 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => onBillMonthlyFeeToAllActive(billingMonthInput)}
-                      className="px-3 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold whitespace-nowrap"
-                    >
-                      Bill Month
-                    </button>
-                  </div>
+              <div className="flex flex-wrap justify-between items-center gap-3">
+                <div>
+                  <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
+                    5. Student Fees & Quick Payment Receipt
+                  </h2>
+                  <p className="font-bold text-[#171917]/75 dark:text-white/75">
+                    Select a student below or click "Pay Fee" on any row to record a payment and print an official receipt.
+                  </p>
                 </div>
               </div>
 
-              {/* Record Manual Cash / Bank Transfer Payment (Supports both Enrolled Dropdown & Manual Input) */}
+              {/* Simple 1-Step Fee Payment Box */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (feeManualMode) {
                     if (!feeManualName.trim()) {
-                      triggerToast('Please enter the Student Full Name for manual payment.');
+                      triggerToast('Please enter the Student Full Name.');
                       return;
                     }
                     const inv = onRecordStudentFeePayment({
-                      studentId: feeManualNic.trim(),
+                      studentId: feeManualNic.trim() || `MANUAL-${Date.now()}`,
                       amountLkr: Number(feeAmount) || 0,
                       method: feeMethod,
                       manualStudentName: feeManualName.trim(),
@@ -2041,7 +2140,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
 
                   const targetId = feeStudentId || students[0]?.studentId;
                   if (!targetId) {
-                    triggerToast('Please select a student or switch to Manual Student Input.');
+                    triggerToast('Please select a student or click "+ Enter Student Name Manually".');
                     return;
                   }
                   const inv = onRecordStudentFeePayment({
@@ -2053,23 +2152,23 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     setSelectedInvoice(inv);
                   }
                 }}
-                className="p-5 rounded-2xl border-2 border-[#123C32]/15 bg-[#F7F5EF]/50 space-y-4"
+                className="p-5 rounded-2xl border-2 border-[#B8A16A] bg-[#F7F5EF] dark:bg-black/25 space-y-4"
               >
                 <div className="flex flex-wrap justify-between items-center gap-2">
                   <h3 className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
-                    Record Student Fee Payment (Cash / Bank Transfer) & Issue Official Invoice
+                    Quick Student Fee Payment
                   </h3>
                   <button
                     type="button"
                     onClick={() => setFeeManualMode((prev) => !prev)}
-                    className="px-3 py-1.5 rounded-xl bg-[#123C32]/10 text-[#123C32] dark:text-[#B8A16A] font-extrabold text-xs cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-white/10 text-[#123C32] dark:text-[#B8A16A] border border-black/15 font-extrabold text-xs cursor-pointer"
                   >
-                    {feeManualMode ? '← Select From Enrolled Students' : '+ Manual Student Input'}
+                    {feeManualMode ? '← Choose From Student List' : '+ Enter Student Name Manually'}
                   </button>
                 </div>
 
                 {feeManualMode ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                     <input
                       type="text"
                       required
@@ -2080,10 +2179,9 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     />
                     <input
                       type="text"
-                      required
                       value={feeManualNic}
                       onChange={(e) => setFeeManualNic(e.target.value)}
-                      placeholder="Student ID or NIC *"
+                      placeholder="Student ID / NIC"
                       className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-bold"
                     />
                     <select
@@ -2106,17 +2204,15 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       placeholder="Amount (LKR)"
                       className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
                     />
-                    <select
-                      value={feeMethod}
-                      onChange={(e) => setFeeMethod(e.target.value as any)}
-                      className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 rounded-xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold cursor-pointer"
                     >
-                      <option value="Manual Cash Receipt">Manual Cash Receipt</option>
-                      <option value="Bank Transfer Verified">Bank Transfer Verified</option>
-                    </select>
+                      Save & Print Receipt
+                    </button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <select
                       value={feeStudentId}
                       onChange={(e) => {
@@ -2126,10 +2222,10 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       }}
                       className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
                     >
-                      <option value="">Select Enrolled Student</option>
+                      <option value="">Select Student...</option>
                       {students.map((s) => (
                         <option key={s.studentId} value={s.studentId}>
-                          {s.studentId} — {s.fullName} (Arrears: LKR {s.outstandingBalanceLkr})
+                          {s.fullName} ({s.studentId}) — Due: LKR {s.outstandingBalanceLkr}
                         </option>
                       ))}
                     </select>
@@ -2148,25 +2244,83 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       onChange={(e) => setFeeMethod(e.target.value as any)}
                       className="px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
                     >
-                      <option value="Manual Cash Receipt">Manual Cash Receipt</option>
-                      <option value="Bank Transfer Verified">Bank Transfer Verified</option>
+                      <option value="Manual Cash Receipt">Cash Payment</option>
+                      <option value="Bank Transfer Verified">Bank Transfer</option>
                     </select>
+
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-xl bg-[#123C32] hover:bg-[#1B4D3E] text-[#F7F5EF] font-extrabold cursor-pointer shadow-sm"
+                    >
+                      Save Fee & Print Receipt
+                    </button>
                   </div>
                 )}
-
-                <button
-                  type="submit"
-                  className="px-6 py-3 rounded-full bg-[#123C32] text-[#F7F5EF] font-extrabold"
-                >
-                  Record Verified Fee Payment & Generate Invoice
-                </button>
               </form>
 
-              {/* Student Fee Arrears & Balances Table */}
+              {/* Default Monthly Fee Settings & Monthly Billing */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="p-4 rounded-2xl bg-[#F7F5EF]/70 dark:bg-black/20 space-y-1.5 border border-black/10">
+                  <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    Hifl (Hifz) Monthly Fee (LKR)
+                  </label>
+                  <input
+                    type="number"
+                    value={settings.programmeFees.Hifl}
+                    onChange={(e) =>
+                      setSettings((s) => ({
+                        ...s,
+                        programmeFees: { ...s.programmeFees, Hifl: Number(e.target.value) || 0 }
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
+                  />
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#F7F5EF]/70 dark:bg-black/20 space-y-1.5 border border-black/10">
+                  <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    Kitab (Shareeah) Monthly Fee (LKR)
+                  </label>
+                  <input
+                    type="number"
+                    value={settings.programmeFees.Shareeah}
+                    onChange={(e) =>
+                      setSettings((s) => ({
+                        ...s,
+                        programmeFees: { ...s.programmeFees, Shareeah: Number(e.target.value) || 0 }
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
+                  />
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#F7F5EF]/70 dark:bg-black/20 space-y-1.5 border border-black/10">
+                  <label className="block font-extrabold text-[#123C32] dark:text-[#F7F5EF]">
+                    Add New Month Fee to All Students
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="month"
+                      value={billingMonthInput}
+                      onChange={(e) => setBillingMonthInput(e.target.value)}
+                      className="flex-1 px-2.5 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => onBillMonthlyFeeToAllActive(billingMonthInput)}
+                      className="px-3 py-2 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold whitespace-nowrap cursor-pointer"
+                    >
+                      Bill Month
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Simple Student Fee List with 1-Click Pay Button */}
               <div className="space-y-2">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-wrap justify-between items-center gap-2">
                   <h3 className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
-                    Student Fee Balances & Arrears Summary (Total Due: LKR {totalOutstanding.toLocaleString()} • Total Advance: LKR {totalAdvanceCredit.toLocaleString()})
+                    Student Fee Status List (Total Due: LKR {totalOutstanding.toLocaleString()} • Total Collected: LKR {totalFeesCollected.toLocaleString()})
                   </h3>
                 </div>
                 {students.length > 0 && (
@@ -2174,29 +2328,50 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     <table className="w-full text-left rtl:text-right">
                       <thead className="bg-[#123C32]/10 text-[#123C32] font-extrabold border-b border-black/15">
                         <tr>
-                          <th className="py-2 px-3">Student ID</th>
-                          <th className="py-2 px-3">Student Name</th>
-                          <th className="py-2 px-3">Monthly Fee</th>
-                          <th className="py-2 px-3">Arrears Due</th>
-                          <th className="py-2 px-3">Advance Credit</th>
-                          <th className="py-2 px-3">Paid Through</th>
-                          <th className="py-2 px-3">Total Paid</th>
+                          <th className="py-2.5 px-3">Student</th>
+                          <th className="py-2.5 px-3">Monthly Fee</th>
+                          <th className="py-2.5 px-3">Fee Status</th>
+                          <th className="py-2.5 px-3">Total Paid</th>
+                          <th className="py-2.5 px-3">Quick Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-black/10 font-bold">
                         {students.map((s) => (
-                          <tr key={s.studentId}>
-                            <td className="py-2 px-3 font-mono font-extrabold text-[#123C32]">{s.studentId}</td>
-                            <td className="py-2 px-3">{s.fullName}</td>
-                            <td className="py-2 px-3 font-mono">LKR {s.monthlyFeeLkr.toLocaleString()}</td>
-                            <td className="py-2 px-3 font-mono font-extrabold text-amber-800">
-                              LKR {s.outstandingBalanceLkr.toLocaleString()}
+                          <tr key={s.studentId} className="hover:bg-[#F7F5EF]/60">
+                            <td className="py-2.5 px-3">
+                              <div className="font-extrabold text-[#123C32] dark:text-[#F7F5EF]">{s.fullName}</div>
+                              <div className="font-mono text-[11px] text-black/60">{s.studentId} ({s.programme})</div>
                             </td>
-                            <td className="py-2 px-3 font-mono font-extrabold text-emerald-800">
-                              LKR {s.advanceCreditLkr.toLocaleString()}
+                            <td className="py-2.5 px-3 font-mono">LKR {s.monthlyFeeLkr.toLocaleString()}</td>
+                            <td className="py-2.5 px-3">
+                              {s.outstandingBalanceLkr > 0 ? (
+                                <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-mono font-extrabold text-[11px]">
+                                  DUE: LKR {s.outstandingBalanceLkr.toLocaleString()}
+                                </span>
+                              ) : (
+                                <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-mono font-extrabold text-[11px]">
+                                  ✓ PAID / CLEAR
+                                </span>
+                              )}
                             </td>
-                            <td className="py-2 px-3 font-mono">{s.paidThroughMonth}</td>
-                            <td className="py-2 px-3 font-mono">LKR {s.totalPaidLkr.toLocaleString()}</td>
+                            <td className="py-2.5 px-3 font-mono">LKR {s.totalPaidLkr.toLocaleString()}</td>
+                            <td className="py-2.5 px-3">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const amt = s.outstandingBalanceLkr || s.monthlyFeeLkr;
+                                  const inv = onRecordStudentFeePayment({
+                                    studentId: s.studentId,
+                                    amountLkr: amt,
+                                    method: 'Manual Cash Receipt'
+                                  });
+                                  if (inv) setSelectedInvoice(inv);
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold cursor-pointer"
+                              >
+                                Pay LKR {(s.outstandingBalanceLkr || s.monthlyFeeLkr).toLocaleString()}
+                              </button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -2207,16 +2382,16 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
             </div>
           )}
 
-          {/* MODULE 6: COMPLETE COLLEGE FINANCE, INCOME & EXPENSE LEDGER */}
+          {/* MODULE 6: SIMPLE & EASY COLLEGE FINANCE (INCOME & EXPENSE) */}
           {activeModule === 'payments' && (
             <div className="bg-white dark:bg-[#152E26] p-6 rounded-3xl border-2 border-[#123C32]/15 space-y-6 text-xs">
               <div className="flex flex-wrap justify-between items-center gap-3">
                 <div>
                   <h2 className="text-xl font-extrabold font-serif text-[#123C32] dark:text-[#F7F5EF]">
-                    6. College Finance, Income & Expense Ledger
+                    6. Simple College Finance Records (Income & Expense)
                   </h2>
                   <p className="font-bold text-[#171917]/75 dark:text-white/75">
-                    Complete financial tracking for Student Fees, General Donations, and College Operating Expenses.
+                    Easily record daily college income, donations, and expenses in one step.
                   </p>
                 </div>
                 <button
@@ -2238,62 +2413,62 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       ])
                     )
                   }
-                  className="px-4 py-2 rounded-xl border-2 border-[#123C32]/25 font-extrabold flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl border-2 border-[#123C32]/25 font-extrabold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Export Full Finance CSV</span>
+                  <span>Export CSV</span>
                 </button>
               </div>
 
-              {/* Financial Summary KPI Cards */}
+              {/* Simple 3-Box Finance Summary */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200">
                   <div className="flex items-center gap-1.5 text-emerald-900 dark:text-emerald-300 font-extrabold">
                     <TrendingUp className="w-4 h-4" />
-                    <span>Total Gross Income</span>
+                    <span>Total Income (வரவு)</span>
                   </div>
                   <div className="text-xl font-mono font-extrabold text-emerald-900 dark:text-emerald-300 mt-1">
                     LKR {totalGrossIncome.toLocaleString()}
                   </div>
                   <div className="text-[11px] font-bold text-emerald-800/80 mt-0.5">
-                    Fees: {totalFeesCollected.toLocaleString()} | Donations: {totalSanthaCollected.toLocaleString()} | Other: {totalOtherIncome.toLocaleString()}
+                    Student Fees: {totalFeesCollected.toLocaleString()} • Donations: {(totalSanthaCollected + totalOtherIncome).toLocaleString()}
                   </div>
                 </div>
 
                 <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200">
                   <div className="flex items-center gap-1.5 text-red-900 dark:text-red-300 font-extrabold">
                     <TrendingDown className="w-4 h-4" />
-                    <span>Total College Expenses</span>
+                    <span>Total Expenses (செலவு)</span>
                   </div>
                   <div className="text-xl font-mono font-extrabold text-red-900 dark:text-red-300 mt-1">
                     LKR {totalExpenses.toLocaleString()}
                   </div>
                   <div className="text-[11px] font-bold text-red-800/80 mt-0.5">
-                    Hostel, Utilities, Maintenance & Honorariums
+                    Food, Electricity, Maintenance & Staff
                   </div>
                 </div>
 
                 <div className="p-4 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border-2 border-[#B8A16A]">
                   <div className="flex items-center gap-1.5 text-[#123C32] dark:text-[#B8A16A] font-extrabold">
                     <Wallet className="w-4 h-4" />
-                    <span>Net Treasury Balance</span>
+                    <span>Net Balance in Hand (இருப்பு)</span>
                   </div>
                   <div className="text-xl font-mono font-extrabold text-[#123C32] dark:text-[#F7F5EF] mt-1">
                     LKR {netTreasuryBalance.toLocaleString()}
                   </div>
                   <div className="text-[11px] font-bold text-[#171917]/75 mt-0.5">
-                    Student Arrears Receivable: LKR {totalOutstanding.toLocaleString()}
+                    Pending Student Fees: LKR {totalOutstanding.toLocaleString()}
                   </div>
                 </div>
               </div>
 
-              {/* Record Income or Expense Voucher Form */}
+              {/* Simple Income / Expense Form with Big Toggle Buttons */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   const amt = Number(finAmount);
                   if (!finTitle.trim() || !amt || amt <= 0) {
-                    triggerToast('Please enter a description and valid amount.');
+                    triggerToast('Please enter a description and amount.');
                     return;
                   }
                   const seq = String(financeEntries.length + 101).padStart(4, '0');
@@ -2316,36 +2491,48 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                   setFinRef('');
                   setFinAmount('');
                 }}
-                className="p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/15 space-y-3"
+                className="p-5 rounded-2xl bg-[#F7F5EF] dark:bg-black/25 border border-black/15 space-y-4"
               >
-                <div className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
-                  + Record College Income or Expense Voucher
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-extrabold mb-1">Entry Type *</label>
-                    <select
-                      value={finType}
-                      onChange={(e) => {
-                        const tp = e.target.value as 'income' | 'expense';
-                        setFinType(tp);
-                        setFinCategory(
-                          tp === 'income' ? 'General Donation / Sadaqah' : 'Food & Hostel Dining'
-                        );
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFinType('income');
+                        setFinCategory('General Donation / Sadaqah');
                       }}
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-extrabold"
+                      className={`px-4 py-2 rounded-xl font-extrabold cursor-pointer transition-all ${
+                        finType === 'income'
+                          ? 'bg-emerald-700 text-white shadow-sm'
+                          : 'bg-white text-emerald-900 border border-emerald-300'
+                      }`}
                     >
-                      <option value="expense">Expense (செலவு)</option>
-                      <option value="income">Income / Donation (வரவு)</option>
-                    </select>
+                      + Add Income / Donation (வரவு)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFinType('expense');
+                        setFinCategory('Food & Hostel Dining');
+                      }}
+                      className={`px-4 py-2 rounded-xl font-extrabold cursor-pointer transition-all ${
+                        finType === 'expense'
+                          ? 'bg-red-700 text-white shadow-sm'
+                          : 'bg-white text-red-900 border border-red-300'
+                      }`}
+                    >
+                      - Add Expense (செலவு)
+                    </button>
                   </div>
+                </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   <div>
                     <label className="block text-[11px] font-extrabold mb-1">Category *</label>
                     <select
                       value={finCategory}
                       onChange={(e) => setFinCategory(e.target.value as any)}
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                      className="w-full px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
                     >
                       {finType === 'income' ? (
                         <>
@@ -2368,13 +2555,19 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     </select>
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-extrabold mb-1">Date *</label>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-extrabold mb-1">Description / Reason *</label>
                     <input
-                      type="date"
-                      value={finDate}
-                      onChange={(e) => setFinDate(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-bold"
+                      type="text"
+                      required
+                      value={finTitle}
+                      onChange={(e) => setFinTitle(e.target.value)}
+                      placeholder={
+                        finType === 'income'
+                          ? 'e.g. Friday Mosque Donation / Well-wisher Contribution'
+                          : 'e.g. Hostel Rice & Groceries / Electricity Bill'
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl border border-black/25 bg-white font-bold"
                     />
                   </div>
 
@@ -2387,49 +2580,45 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                       value={finAmount}
                       onChange={(e) => setFinAmount(e.target.value)}
                       placeholder="Amount in LKR"
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-extrabold mb-1">Description / Particulars *</label>
-                    <input
-                      type="text"
-                      required
-                      value={finTitle}
-                      onChange={(e) => setFinTitle(e.target.value)}
-                      placeholder="e.g. Monthly Hostel Rice & Provisions / Mosque Electricity Bill"
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                      className="w-full px-3 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-extrabold"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-extrabold mb-1">Payer / Vendor Name</label>
+                    <label className="block text-[11px] font-extrabold mb-1">Date</label>
                     <input
-                      type="text"
-                      value={finParty}
-                      onChange={(e) => setFinParty(e.target.value)}
-                      placeholder="Donor or Supplier Name"
-                      className="w-full px-3 py-2 rounded-xl border border-black/25 bg-white font-bold"
+                      type="date"
+                      value={finDate}
+                      onChange={(e) => setFinDate(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-black/25 bg-white font-mono font-bold"
                     />
                   </div>
+                </div>
 
-                  <div className="flex items-end">
-                    <button
-                      type="submit"
-                      className="w-full py-2.5 px-4 rounded-xl bg-[#123C32] text-[#F7F5EF] font-extrabold"
-                    >
-                      + Save Finance Entry
-                    </button>
-                  </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <input
+                    type="text"
+                    value={finParty}
+                    onChange={(e) => setFinParty(e.target.value)}
+                    placeholder="Donor / Supplier Name (Optional)"
+                    className="w-full sm:w-72 px-3 py-2 rounded-xl border border-black/20 bg-white font-bold"
+                  />
+                  <button
+                    type="submit"
+                    className={`py-2.5 px-6 rounded-xl text-white font-extrabold cursor-pointer shadow-sm ${
+                      finType === 'income' ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-red-700 hover:bg-red-800'
+                    }`}
+                  >
+                    {finType === 'income' ? '+ Save Income Record' : '- Save Expense Record'}
+                  </button>
                 </div>
               </form>
 
-              {/* Filter & Ledger Table */}
+              {/* Simple Filter & Finance Records Table */}
               <div className="space-y-3">
                 <div className="flex flex-wrap justify-between items-center gap-2">
                   <h3 className="font-extrabold text-sm text-[#123C32] dark:text-[#F7F5EF]">
-                    General Income & Expense Vouchers ({filteredFinanceEntries.length})
+                    Income & Expense Records ({filteredFinanceEntries.length})
                   </h3>
                   <div className="flex gap-1.5">
                     {(['ALL', 'income', 'expense'] as const).map((f) => (
@@ -2437,13 +2626,13 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                         key={f}
                         type="button"
                         onClick={() => setFinFilter(f)}
-                        className={`px-3 py-1.5 rounded-xl font-extrabold uppercase ${
+                        className={`px-3 py-1.5 rounded-xl font-extrabold uppercase cursor-pointer ${
                           finFilter === f
                             ? 'bg-[#123C32] text-[#F7F5EF]'
                             : 'bg-[#F7F5EF] text-[#123C32]'
                         }`}
                       >
-                        {f}
+                        {f === 'ALL' ? 'All Records' : f === 'income' ? 'Income Only' : 'Expenses Only'}
                       </button>
                     ))}
                   </div>
@@ -2454,21 +2643,18 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                     <table className="w-full text-left rtl:text-right">
                       <thead className="bg-[#123C32]/10 text-[#123C32] font-extrabold border-b border-black/15">
                         <tr>
-                          <th className="py-2 px-3">Code & Date</th>
+                          <th className="py-2 px-3">Date</th>
                           <th className="py-2 px-3">Type</th>
                           <th className="py-2 px-3">Category</th>
-                          <th className="py-2 px-3">Description & Party</th>
+                          <th className="py-2 px-3">Description</th>
                           <th className="py-2 px-3">Amount (LKR)</th>
-                          <th className="py-2 px-3">Action</th>
+                          <th className="py-2 px-3">Delete</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-black/10 font-bold">
                         {filteredFinanceEntries.map((fe) => (
-                          <tr key={fe.id}>
-                            <td className="py-2 px-3 font-mono">
-                              <div className="font-extrabold text-[#123C32]">{fe.entryCode}</div>
-                              <div className="text-[11px] text-black/60">{fe.date}</div>
-                            </td>
+                          <tr key={fe.id} className="hover:bg-[#F7F5EF]/60">
+                            <td className="py-2 px-3 font-mono">{fe.date}</td>
                             <td className="py-2 px-3">
                               <span
                                 className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
@@ -2483,7 +2669,9 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                             <td className="py-2 px-3">{fe.category}</td>
                             <td className="py-2 px-3">
                               <div className="font-extrabold">{fe.title}</div>
-                              <div className="text-[11px] text-black/60">{fe.partyName} ({fe.referenceNumber})</div>
+                              {fe.partyName && fe.partyName !== 'General' && (
+                                <div className="text-[11px] text-black/60">{fe.partyName}</div>
+                              )}
                             </td>
                             <td
                               className={`py-2 px-3 font-mono font-extrabold ${
@@ -2496,7 +2684,7 @@ export function AdminDashboardView(props: AdminDashboardViewProps) {
                               <button
                                 type="button"
                                 onClick={() => onDeleteFinanceEntry(fe.id)}
-                                className="p-1.5 rounded-lg text-red-700 hover:bg-red-50"
+                                className="p-1.5 rounded-lg text-red-700 hover:bg-red-50 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
